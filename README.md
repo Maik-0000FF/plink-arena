@@ -87,7 +87,7 @@ The game shows a small white mark in each corner of the playing field. From the 
 
 3. Allow access to the camera.
 4. Before your first game, the [camera setup](#setting-up-the-camera) opens once. Follow its four steps and press **Continue to the game**.
-5. After the countdown the game begins. Aim with the camera, fire with the left mouse button.
+5. After the countdown the game begins. Aim with the camera, fire with the left mouse button. Keep the mouse pointer on the playing field, not on the sidebar, a button or another window: a click there does not fire. Where on the playing field it is does not matter, only the camera aims.
 
 ## Setting up the camera
 
@@ -138,7 +138,7 @@ Under **Settings**:
 
 | Key | Action |
 |---|---|
-| Left mouse button | Fire |
+| Left mouse button | Fire (with the mouse pointer on the playing field) |
 | <kbd>C</kbd> | Set center |
 | <kbd>V</kbd> | Next crosshair |
 | <kbd>L</kbd> | Illumination: off, red, green, amber |

@@ -9,6 +9,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 The message tells you what to do. The sidebar and the countdown also name the reason: the marks are not in the camera image, only one of them is, or the image is too dark or too bright. Point the camera at the screen, move back a little, and adjust the room light or the screen brightness.
 
+## The game does not fire
+
+The mouse pointer is probably not on the playing field. A click on the sidebar, a button, another window or a second monitor does not fire. Move the mouse pointer onto the playing field, the exact spot does not matter. Fullscreen and a hidden sidebar (**H**) leave the most room for it.
+
 ## The crosshair stutters
 
 The crosshair can only move as often as the camera delivers a new image. [**Set up camera**](CAMERA-SETUP.md) shows the frames per second. Below 20 the game warns you. More light in the room is the best remedy, because a webcam exposes longer in the dark. A fixed exposure time helps too, see [Getting it accurate](CAMERA-SETUP.md#getting-it-accurate).
