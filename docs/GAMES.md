@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # The games
 
-Choose **Play** in the main menu, pick a game, set its options and press **Start**. A double click on a card starts it at once.
+Choose **Play** in the main menu, pick a game, set its options and press **Start**. A double click on a card starts it at once. **Try it with the mouse** leads to the same games without a camera.
 
 ![Choosing a game](assets/pages/games.webp)
 

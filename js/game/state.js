@@ -22,6 +22,7 @@ const G = {
   countdown: null,
   finale: null,
   camTest: false,
+  trial: false, // the mouse aims instead of the camera
   testHits: [],
   fx: [],
   laneSeq: 0,
@@ -181,9 +182,16 @@ function tickFinale() {
   G.finale = null;
   finishRun();
 }
-// Before the first game the way leads through the camera setup once
+/* What starts                        Way
+   trial with the mouse               straight into the game, without the camera
+   first game with the camera         camera setup, then the game
+   later games                        camera, then the game */
 function startRun() {
   AUDIO.init();
+  if (G.trial) {
+    beginRun();
+    return;
+  }
   const action = store(SETUP_DONE) ? beginRun : () => startCamTest(true);
   // Restart from the pause: without a camera the paused game stays
   if (G.running && G.paused) withCamera(action, byId('pauseNote'), () => {});

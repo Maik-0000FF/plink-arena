@@ -28,4 +28,6 @@ const CAMERA = {
 };
 // Brightens dark scenes while the camera controls the exposure. Measured every `every` s on a copy of the given size, rate: share per frame by which the brightening follows
 const LIFT = { every: 0.5, size: [32, 18], rate: 0.1 };
+// Trial with the mouse instead of the camera. dist: usual distance to the screen in mm, for the readings in the sights
+const TRIAL = { dist: 600 };
 const CAM_TEST = { cardFrac: 0.5, hitR: 6, previewEvery: 0.1, previewDim: 0.45 };

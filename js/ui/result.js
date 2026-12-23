@@ -45,7 +45,8 @@ function finishRun() {
   const best = r.mode === 'score' ? r.score : rings ? Math.round(r.scoreDec * 10) / 10 : timed ? fastest : null;
   let record = false,
     note = '';
-  if (best && shots.length) {
+  // With the mouse aiming is far easier, so those results do not count
+  if (best && shots.length && !G.trial) {
     const key = bestKey(G.s.disc, G.s.count, G.s.level, G.s),
       old = Number(store(key)) || 0;
     record = timed ? !old || best < old : best > old;
@@ -68,6 +69,14 @@ function finishRun() {
     sum.append(tile);
   });
   body.append(hero, sum);
+  if (G.trial)
+    body.append(
+      el(
+        'p',
+        'lead',
+        T('Das war der Probemodus. Mit einer Webcam in der Hand zielst du selbst auf den Bildschirm: Wähle dafür im Hauptmenü „Spielen“.'),
+      ),
+    );
   if (record) body.append(confetti());
   byId('resTitle').textContent = T(r.disc.name);
   if (record) AUDIO.play('rekord', 0.3); // the final sound already played on the final screen

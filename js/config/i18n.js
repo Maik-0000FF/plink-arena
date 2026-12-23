@@ -74,14 +74,21 @@ const EN = {
   'Zielstachel': 'Post',
   'Ringkorn': 'Ring front sight',
   'Mil-Dot': 'Mil-dot',
+  'Mit der Maus ausprobieren': 'Try it with the mouse',
+  'Maus': 'Mouse',
+  'Probemodus: Die Maus zielt, Bestwerte zählen nicht': 'Trial: the mouse aims, best results do not count',
+  'Ziele mit der Maus und löse mit der linken Maustaste aus': 'Aim with the mouse and fire with the left mouse button',
+  'Esc hält das Spiel an': 'Esc pauses the game',
+  'Das war der Probemodus. Mit einer Webcam in der Hand zielst du selbst auf den Bildschirm: Wähle dafür im Hauptmenü „Spielen“.':
+    'That was the trial. With a webcam in your hand you aim at the screen yourself: choose “Play” in the main menu.',
   'Webcam-Schießbude im Browser': 'webcam shooting gallery in your browser',
   'Geschicklichkeitsspiel im Browser: Die Webcam zielt, die Maustaste löst aus. Ohne Installation, das Kamerabild bleibt auf dem Gerät.':
     'A game of skill in the browser: the webcam aims, the mouse button fires. No installation, the camera image stays on the device.',
   'Datenschutz': 'Privacy',
   'Verantwortlich': 'Data controller',
   'Maik-0000FF, erreichbar über GitHub': 'Maik-0000FF, can be contacted through GitHub',
-  'Das Spiel braucht die Kamera, um zu erkennen, wohin du zielst. Der Browser fragt dich vorher um Erlaubnis, und du kannst sie dort jederzeit zurücknehmen.':
-    'The game needs the camera to see where you are aiming. The browser asks for your permission first, and you can withdraw it there at any time.',
+  'Das Spiel braucht die Kamera, um zu erkennen, wohin du zielst. Der Browser fragt dich vorher um Erlaubnis, und du kannst sie dort jederzeit zurücknehmen. Im Probemodus mit der Maus bleibt sie aus.':
+    'The game needs the camera to see where you are aiming. The browser asks for your permission first, and you can withdraw it there at any time. In the trial with the mouse it stays off.',
   'Einstellungen und Bestwerte': 'Settings and best scores',
   'Sie bleiben in deinem Browser, weil das Spiel sie braucht (§ 25 Abs. 2 Nr. 2 TDDDG). Ich habe keinen Zugriff darauf. Du löschst sie zusammen mit den Websitedaten im Browser.':
     'They stay in your browser because the game needs them (section 25 (2) no. 2 of the German TDDDG). I have no access to them. You delete them together with the site data in your browser.',

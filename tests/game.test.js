@@ -106,7 +106,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable, offerSetup:writable */
@@ -804,6 +804,45 @@ check(
       CHECK.lens === null &&
       store(SETUP_DONE) === '1' &&
       !G.camTest
+    );
+  }),
+);
+
+check(
+  'Trial: starts without the camera, aims after the table in js/ui/input.js, fixed sights, no best results',
+  inGame(() => {
+    const real = { beginRun, withCamera, aim: CAM.aim },
+      calls = [];
+    withCamera = () => calls.push('camera');
+    beginRun = () => calls.push('game');
+    setTrial(true);
+    startRun();
+    ({ beginRun, withCamera } = real);
+    const aims = [null, { x: 0, y: 0 }, { x: W / 2 + 50, y: Hh / 2 - 20 }, { x: W + 300, y: Hh + 9 }].map(at => {
+      MOUSE.at = at;
+      CAM.update();
+      return CAM.aim.sx + ' ' + CAM.aim.sy;
+    });
+    startGame('bude');
+    G.running = true;
+    const sight = Object.keys(SIGHTS).find(id => SIGHTS[id].rear);
+    Object.assign(G.s, { align: 'ein', sight });
+    const fixed = movingParts() === null;
+    Object.assign(G.run, { score: 500, shots: [{ hit: true }], times: [], scoreDec: 0 });
+    const key = bestKey(G.s.disc, G.s.count, G.s.level, G.s);
+    finishRun();
+    const inTrial = store(key);
+    setTrial(false);
+    finishRun();
+    const withCam = store(key);
+    CAM.aim = real.aim;
+    MOUSE.at = null;
+    return (
+      calls.join() === 'game' &&
+      aims.join() === ['0 0', -W / 2 + ' ' + -Hh / 2, '50 -20', W / 2 + ' ' + Hh / 2].join() &&
+      fixed &&
+      inTrial === null &&
+      withCam === '500'
     );
   }),
 );

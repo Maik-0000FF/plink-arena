@@ -5,7 +5,21 @@
 /* ======================================================================
    Input
    ====================================================================== */
-// The mouse pointer stays free: a click anywhere in the game fires, only buttons and the sidebar keep their own effect
+// Trial: the crosshair follows the mouse pointer. null: the mouse was not moved yet, for example after a start with the keyboard
+const MOUSE = { at: null };
+const noteMouse = e => (MOUSE.at = { x: e.clientX, y: e.clientY });
+for (const kind of ['mousemove', 'mousedown']) window.addEventListener(kind, noteMouse);
+/* Aim in pixels from the center of the playing field
+   Mouse pointer                          Aim
+   not known yet                          center
+   on the playing field                   its place
+   beside it, over the sidebar            nearest edge of the playing field */
+function mouseAim() {
+  if (!MOUSE.at) return { sx: 0, sy: 0 };
+  const { left, top } = cv.getBoundingClientRect();
+  return { sx: clamp(MOUSE.at.x - left, 0, W) - W / 2, sy: clamp(MOUSE.at.y - top, 0, Hh) - Hh / 2 };
+}
+// With the camera the mouse pointer stays free: a click anywhere in the game fires, only buttons and the sidebar keep their own effect
 window.addEventListener('mousedown', e => {
   if (e.button !== 0 || e.target.closest?.('button, input, #panel')) return;
   if (G.camTest) {
@@ -64,7 +78,7 @@ function setPaused(on) {
   // The countdown runs by the clock, so it waits until the player is back
   if (!on && document.hidden) return;
   // The camera was lost: only with a new one the game goes on, until then it stays paused
-  if (!on && !CAM.pointer) {
+  if (!on && !G.trial && !CAM.pointer) {
     withCamera(
       () => setPaused(false),
       byId('pauseNote'),

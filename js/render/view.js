@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
+// In the trial the crosshair takes the place of the mouse pointer. Without a crosshair the pointer stays
+function showPointer() {
+  const hide = G.trial && G.running && !G.paused && G.s.sight !== 'aus';
+  document.body.classList.toggle('aiming', hide);
+}
 function render() {
+  showPointer();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = C.mask;
   ctx.fillRect(0, 0, W, Hh);
@@ -118,13 +124,17 @@ function drawCountdown() {
     write(T(G.run.disc.name), Hh * 0.22, Hh * 0.05, C.msg);
     write(
       seen
-        ? T('Ziele mit der Kamera und löse mit der linken Maustaste aus')
+        ? T(
+            G.trial
+              ? 'Ziele mit der Maus und löse mit der linken Maustaste aus'
+              : 'Ziele mit der Kamera und löse mit der linken Maustaste aus',
+          )
         : T('Richte die Kamera auf den Bildschirm') + ': ' + T(MARK_STATES[CAM.state]),
       Hh * 0.69,
       Hh * 0.032,
       C.msg,
     );
-    write(T('C setzt die Mitte, Esc hält das Spiel an'), Hh * 0.745, Hh * 0.026, C.msg);
+    write(T(G.trial ? 'Esc hält das Spiel an' : 'C setzt die Mitte, Esc hält das Spiel an'), Hh * 0.745, Hh * 0.026, C.msg);
   }
   ctx.restore();
 }

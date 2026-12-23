@@ -38,6 +38,10 @@ button {
   width: 100%;
   height: 100%;
 }
+/* The crosshair stands where the mouse pointer is */
+.aiming #view {
+  cursor: none;
+}
 /* On the playing field only while the sidebar is hidden */
 #pauseBtn {
   display: none;

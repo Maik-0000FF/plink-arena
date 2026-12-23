@@ -477,9 +477,9 @@ function sightPlanes(camera, aim, eye) {
   return { rear: seen(-SIGHT_LINE.rear), front: seen(SIGHT_LINE.front) };
 }
 const EYE = { at: null }; // null: take it from the next image
-// Distances of both parts from the aim in pixels, null when they are fixed to each other
+// Distances of both parts from the aim in pixels, null when they are fixed to each other. The mouse has no place in the room, so there they always are
 function movingParts() {
-  if (!G.running || G.s.align !== 'ein' || !SIGHTS[G.s.sight].rear) return null;
+  if (!G.running || G.trial || G.s.align !== 'ein' || !SIGHTS[G.s.sight].rear) return null;
   const mm = mmPerPixel(),
     { camera } = CAM.aim,
     aim = { x: CAM.aim.sx * mm, y: CAM.aim.sy * mm };

@@ -24,6 +24,7 @@ The game shows a small white mark in each corner of the playing field. From the 
 
 - Ten games: a fairground shooting gallery, outer space, three retro arcade games, a Texas Star, a knockdown range, a running target, a ring target and free practice
 - Aim at your monitor with any webcam
+- No webcam at hand? Try all games with the mouse first
 - A guided camera setup with a test pattern that measures the aiming error in millimeters
 - Two looks for every game (Comic and Retro), several crosshairs, three difficulty levels and fine-tuning
 - Sounds and music that are generated in the browser, no audio files
@@ -90,6 +91,8 @@ The game shows a small white mark in each corner of the playing field. From the 
 3. Allow access to the camera.
 4. Before your first game, the [camera setup](#setting-up-the-camera) opens once. Follow its four steps and press **Continue to the game**.
 5. After the countdown the game begins. Aim with the camera, fire with the left mouse button. Keep the mouse pointer on the playing field, not on the sidebar, a button or another window: a click there does not fire. Where on the playing field it is does not matter, only the camera aims.
+
+**Without a webcam:** choose **Try it with the mouse** in the main menu. The mouse aims, the camera stays off, and best results are not saved, because aiming is far easier that way.
 
 ## Setting up the camera
 

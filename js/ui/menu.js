@@ -25,6 +25,7 @@ function buildMenu() {
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t);
   UI.menuList(byId('mainButtons'), [
     { label: T('Spielen'), onClick: () => openPage('spiele') },
+    { label: T('Mit der Maus ausprobieren'), onClick: () => chooseTrial() },
     { label: T('Einstellungen'), onClick: () => openPage('einstellungen') },
     { label: T('Kamera einrichten'), onClick: () => withCamera(() => startCamTest()) },
     { label: T('Über das Spiel'), onClick: () => openPage('ueber') },
@@ -37,8 +38,14 @@ function buildMenu() {
   refreshMenu(true);
   M.sightView.redraw();
 }
+// Trial with the mouse: holds until the player is back in the main menu
+function chooseTrial() {
+  setTrial(true);
+  openPage('spiele');
+}
 function openPage(name) {
   saveSettings();
+  if (name === 'haupt') setTrial(false);
   // The message belongs to what was tried on the page before, and a camera plugged in no longer starts it
   if (name !== menuPage) {
     stopWaiting();
@@ -112,6 +119,14 @@ function buildPlayPage() {
     onChange: keep,
   });
   UI.button(byId('discStart'), { label: T('Starten'), primary: true, onClick: startRun });
+  UI.button(byId('discTry'), {
+    label: T('Mit der Maus ausprobieren'),
+    onClick: () => {
+      clearCameraNote();
+      setTrial(true);
+      startRun();
+    },
+  });
 }
 // Results of the custom level can only be compared at the same values
 function bestKey(disc, count, lvl, { tune, align } = readSettings()) {
@@ -123,6 +138,10 @@ function bestText(d, v) {
   return timedBest(d) ? fmt(v, 2) + ' s' : fmt(v, d.mode === 'score' ? 0 : 1);
 }
 function showBest() {
+  if (G.trial) {
+    byId('discBest').textContent = T('Probemodus: Die Maus zielt, Bestwerte zählen nicht');
+    return;
+  }
   const v = Number(store(bestKey(discId, M.count.get(), M.level.get()))) || 0;
   byId('discBest').textContent = v ? T('Bestwert') + ': ' + bestText(DISCIPLINES[discId], v) : '';
 }

@@ -55,7 +55,19 @@ function showSupportNotice() {
     if (text === CAM_ERRORS.NotFoundError) waitForCamera(clearCameraNote);
   });
 }
-const clearCameraNote = () => (byId('camError').textContent = '');
+function clearCameraNote() {
+  byId('camError').textContent = '';
+  offerTrial(false);
+}
+// Button beside the start of a game: the way to play when the camera does not start
+function offerTrial(on) {
+  byId('discTry').classList.toggle('hidden', !on);
+}
+// Switching drops a start of the camera that is still waiting for the permission
+function setTrial(on) {
+  CAM.stop();
+  G.trial = on;
+}
 // null when the list cannot be read
 async function countCameras() {
   try {
@@ -169,6 +181,11 @@ const CAM = {
   },
   // Once per drawn frame: take over the aim, once per second check the frame rate
   update() {
+    if (G.trial) {
+      this.aim = { ...mouseAim(), cant: 0, camera: null };
+      this.dist = TRIAL.dist;
+      return;
+    }
     if (!this.pointer) return;
     const p = this.pointer.position(),
       now = performance.now();
@@ -236,6 +253,7 @@ async function withCamera(action, note = byId('camError'), onFail = showMenu) {
   const own = (CAM.starting = {});
   stopWaiting();
   note.textContent = '';
+  offerTrial(false);
   try {
     if (!(await CAM.start())) return;
   } catch (e) {
@@ -244,6 +262,7 @@ async function withCamera(action, note = byId('camError'), onFail = showMenu) {
     CAM.stop();
     note.textContent = T(CAM_ERRORS[e.name] || CAM_ERRORS.other);
     onFail();
+    offerTrial(!G.running);
     if (['NotFoundError', 'lost'].includes(e.name)) waitForCamera(() => withCamera(action, note, onFail));
     return;
   } finally {
@@ -471,7 +490,7 @@ function updateCameraRows() {
   put('camLight', CAM.pointer ? T(CAM.pointer.exposure === 'fixed' ? 'fest eingestellt' : 'automatisch') : '-');
   put('camMs', s ? fmt(s.ms, 0) + ' ms' : '-');
   put('viewFps', PACE.fps ? fmt(PACE.fps, 0) + ' ' + T('Bilder/s') : '-');
-  HUD.camState.textContent = v ? T('erkannt') : s && !s.fps ? T('kein Kamerabild') : T(MARK_STATES[CAM.state]);
+  put('camState', v ? T('erkannt') : s && !s.fps ? T('kein Kamerabild') : T(MARK_STATES[CAM.state]));
   put('camBend', !found ? '-' : s.curve ? Math.round(s.curve / 50) * 50 + 'R' : T('gerade'));
   put('camDist', v ? fmt(CAM.dist / 1000, 2) + ' m' : '-');
   put('camFps', fmt(CAM.fps, 0));

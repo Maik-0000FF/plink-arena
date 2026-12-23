@@ -13,6 +13,7 @@ All notable changes to Plink Arena are listed here. The format follows
 
 ### Added
 
+- Trial with the mouse: all games can be tried without a camera, best results do not count
 - A security policy in the page: the browser refuses to send anything
 - Preview picture and description for shared links
 

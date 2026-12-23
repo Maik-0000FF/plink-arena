@@ -87,13 +87,15 @@ function buildPanel() {
     const s = hudSection('Punkte je Ziel');
     for (const [k, K] of Object.entries(KINDS)) if (K.lane === disc.lane) pointRow(s, k, K);
   }
-  const cs = hudSection('Kamera');
-  cs.classList.add('core');
-  hudRow(cs, 'camState', 'Eckmarken');
+  if (!G.trial) {
+    const cs = hudSection('Kamera');
+    cs.classList.add('core');
+    hudRow(cs, 'camState', 'Eckmarken');
+  }
   keyList([
-    ['Kamera', 'Zielen'],
+    [G.trial ? 'Maus' : 'Kamera', 'Zielen'],
     ['Linksklick', 'Auslösen'],
-    ['C', 'Mitte setzen'],
+    ...(G.trial ? [] : [['C', 'Mitte setzen']]),
     ...(mode === 'free' ? [['X', 'Neues Ziel']] : []),
     ['V', 'Fadenkreuz wechseln'],
     ['L', 'Beleuchtung'],
