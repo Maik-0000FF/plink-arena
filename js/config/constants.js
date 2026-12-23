@@ -5,7 +5,7 @@
 /* ======================================================================
    Central constants: flow, screen, camera
    ====================================================================== */
-const GAME_VERSION = '0.1.0'; // the newest entry in CHANGELOG.md has the same
+const GAME_VERSION = '0.2.0'; // the newest entry in CHANGELOG.md has the same
 const SETUP_DONE = 'setup_done'; // key in the browser storage: camera setup passed once
 const START = { from: 3, step: 0.8, size: 0.26, goTime: 0.7 };
 // Final screen: duration in s, font size and position as shares of the height, time of growing in s, size at the beginning as a share
