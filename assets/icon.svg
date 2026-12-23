@@ -1,0 +1,20 @@
+<!--
+SPDX-FileCopyrightText: 2026 Maik-0000FF
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Plink Arena">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#sky)"/>
+  <!-- Corner marks -->
+  <path d="M15 38V15H38M90 15H113V38M113 90V113H90M38 113H15V90" fill="none" stroke="#fff" stroke-width="9"/>
+  <!-- Target -->
+  <circle cx="64" cy="64" r="41" fill="#fff" stroke="#2a1533" stroke-width="5"/>
+  <circle cx="64" cy="64" r="30" fill="#ff3d55"/>
+  <circle cx="64" cy="64" r="19" fill="#fff"/>
+  <circle cx="64" cy="64" r="9" fill="#ff3d55"/>
+</svg>

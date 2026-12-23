@@ -1,0 +1,144 @@
+/* SPDX-FileCopyrightText: 2026 Maik-0000FF
+   SPDX-License-Identifier: GPL-3.0-or-later */
+/* Appearance of the sidebar in each look, the menus always stay the same */
+body[data-look='comic'] #panel {
+  color: var(--text);
+  --bg: #6a4be0;
+  --bg2: #ff8ac2;
+  --panel: var(--paper);
+  --panel2: #ffe7bd;
+  --line: var(--ink);
+  --text: var(--ink);
+  --muted: #5b4470;
+  --accent: #ff3d7f;
+  --accent2: #d3145a;
+  --on-accent: #ffffff;
+  --glow: rgba(255, 225, 77, 0.55);
+  --glass: rgba(255, 248, 234, 0.94);
+  --radius: 16px;
+  --radius-lg: 24px;
+  --font: var(--font-comic);
+  --look-ink: var(--ink);
+  --look-soft: #5b4470;
+}
+body[data-look='retro'] #panel {
+  color: var(--text);
+  --bg: var(--retro-bg);
+  --bg2: var(--retro-bg);
+  --panel: var(--retro-bg);
+  --panel2: #14103a;
+  --line: #4b5bff;
+  --text: var(--retro-text);
+  --muted: #a8d8ff;
+  --accent: var(--retro-green);
+  --accent2: #ffe14d;
+  --on-accent: var(--retro-bg);
+  --glow: transparent;
+  --glass: var(--retro-bg);
+  --radius: 0px;
+  --radius-lg: 0px;
+  --font: var(--mono);
+  --look-ground: var(--retro-bg);
+  --look-bright: #ffe14d;
+  --look-signal: var(--retro-green);
+  --look-ink: var(--retro-text);
+}
+/* Comic: colorful cards with a thick outline */
+body[data-look='comic'] #panel {
+  background: linear-gradient(180deg, #ff8ac2, #8a6bff 55%, #3fb4ff);
+  font-family: var(--font);
+  gap: 14px;
+  border-left: 5px solid var(--look-ink);
+}
+body[data-look='comic'] .p-sec {
+  background: var(--panel);
+  color: var(--look-ink);
+  border: 4px solid var(--look-ink);
+  border-radius: 20px;
+  box-shadow: 0 6px 0 var(--look-ink);
+}
+body[data-look='comic'] .p-title {
+  font-size: 24px;
+  font-weight: 800;
+}
+body[data-look='comic'] .p-big {
+  font-size: 38px;
+  font-weight: 900;
+  color: #e0195f;
+}
+body[data-look='comic'] .p-head {
+  color: #7a3fe0;
+  font-size: 17px;
+  font-weight: 800;
+}
+body[data-look='comic'] :is(.p-row .k, .p-note) {
+  color: var(--look-soft);
+}
+body[data-look='comic'] .p-row {
+  font-size: 15px;
+  align-items: center;
+}
+body[data-look='comic'] .p-row .v {
+  font-weight: 800;
+}
+body[data-look='comic'] .p-pts .v {
+  background: #ffd23f;
+  border: 3px solid var(--look-ink);
+  border-radius: 99px;
+  min-width: 42px;
+  text-align: center;
+  line-height: 1.5;
+}
+body[data-look='comic'] .keys b {
+  background: #7dfff0;
+  color: var(--look-ink);
+  border: 3px solid var(--look-ink);
+  border-radius: 10px;
+}
+/* Retro: black ground, few solid colors, hard edges */
+body[data-look='retro'] #panel {
+  background: var(--look-ground);
+  font-family: var(--mono);
+  color: var(--look-ink);
+  border-left: 4px solid var(--look-signal);
+}
+body[data-look='retro'] .p-sec {
+  background: var(--look-ground);
+  border: 3px solid var(--line);
+  border-radius: 0;
+}
+body[data-look='retro'] .p-title,
+body[data-look='retro'] .p-head {
+  color: var(--look-bright);
+  font-weight: 700;
+}
+body[data-look='retro'] .p-big {
+  color: var(--look-signal);
+  font-size: 34px;
+}
+body[data-look='retro'] :is(.p-row .k, .p-note) {
+  color: var(--muted);
+}
+body[data-look='retro'] .keys b {
+  background: #ff4a4a;
+  color: #ffffff;
+  border: 0;
+  border-radius: 0;
+}
+.p-pts .k {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.p-pts canvas {
+  flex: none;
+}
+body[data-panel='aus'] #panel {
+  display: none;
+}
+body[data-panel='aus'] #stage {
+  right: 0;
+}
+body[data-panel='knapp'] .p-sec:not(.core) {
+  display: none;
+}

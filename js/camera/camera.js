@@ -1,0 +1,479 @@
+// SPDX-FileCopyrightText: 2026 Maik-0000FF
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+
+/* ======================================================================
+   Camera: aiming with four white marks in the corners of the playing field
+
+   The library in js/vendor/camera-pointer.js does the detection, the position of the camera and the smoothing.
+   This file holds what the game makes of it: start, messages, setup.
+   ====================================================================== */
+const MARK_STATES = { ok: 'erkannt', none: 'nicht erkannt', cut: 'nur eine im Bild', dark: 'Bild zu dunkel', bright: 'Bild zu hell' };
+// What helps in each state
+const MARK_HELP = {
+  none: 'Richte die Kamera auf den Bildschirm, bis mindestens zwei Eckmarken ganz im Bild sind',
+  dark: 'Stelle den Bildschirm heller und richte die Kamera auf ihn',
+  bright: 'Mach den Raum heller oder stelle den Bildschirm dunkler',
+};
+function markHelp() {
+  return MARK_HELP[CAM.state] || MARK_HELP.none;
+}
+const SLOW_HELP = 'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder';
+const AIM_HELP = 'Trage unter Einstellungen die Bildschirmdiagonale ein und nutze „Linse einmessen“';
+const CAM_ERRORS = {
+  NotAllowedError: 'Der Zugriff auf die Kamera wurde blockiert. Erlaube ihn in den Browser-Berechtigungen und versuche es erneut.',
+  NotFoundError: 'Es wurde keine Kamera gefunden. Prüfe, ob sie angeschlossen ist.',
+  NotReadableError: 'Die Kamera konnte nicht gestartet werden. Möglicherweise wird sie bereits von einer anderen Anwendung verwendet.',
+  lost: 'Die Verbindung zur Kamera wurde unterbrochen. Prüfe, ob sie angeschlossen ist.',
+  other: 'Die Kamera konnte nicht gestartet werden.',
+};
+/* Check at the start: what the game is missing is shown as a notice in the menu. Checked from top to bottom, the first finding counts
+   Situation                                          Notice
+   canvas does not know roundRect                     browser too old
+   no camera interface, page opened over http         camera only over HTTPS
+   no camera interface, otherwise                     browser gives no access to the camera
+   no precise pointing device                         mouse or touchpad needed
+   device list without a camera                       no camera found
+   device list not readable                           none, starting the camera reports the error
+   everything there                                   none */
+const SUPPORT = {
+  old: 'Dieser Browser ist zu alt für das Spiel. Aktualisiere ihn und versuche es erneut.',
+  insecure: 'Die Kamera funktioniert nur über eine sichere Verbindung (HTTPS).',
+  noAccess: 'Dieser Browser gibt keinen Zugriff auf die Kamera.',
+  noMouse: 'Das Spiel braucht eine Maus oder ein Touchpad.',
+};
+async function supportProblem() {
+  if (!CanvasRenderingContext2D.prototype.roundRect) return SUPPORT.old;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return location.protocol === 'http:' ? SUPPORT.insecure : SUPPORT.noAccess;
+  if (!matchMedia('(any-pointer: fine)').matches) return SUPPORT.noMouse;
+  return (await countCameras()) === 0 ? CAM_ERRORS.NotFoundError : null;
+}
+function showSupportNotice() {
+  supportProblem().then(text => {
+    if (text) byId('camError').textContent = T(text);
+    if (text === CAM_ERRORS.NotFoundError) waitForCamera(clearCameraNote);
+  });
+}
+const clearCameraNote = () => (byId('camError').textContent = '');
+// null when the list cannot be read
+async function countCameras() {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').length;
+  } catch {
+    return null;
+  }
+}
+/* Waits until a camera is plugged in, then continues without a click. The browser may still ask for permission
+   Situation                                        What follows
+   no camera, then one                              action
+   the unplugged camera is still listed for a while nothing, only a rising number counts
+   another camera was there all the time            nothing, the player may want the unplugged one
+   list not readable                                nothing, it looks again
+   page hidden                                      nothing until the player is back, a game would start unseen
+   camera turned off, other page of the menu,       the action is dropped
+   other start of the camera */
+let cameraWait = null; // the wait going on
+function waitForCamera(action) {
+  const wait = (cameraWait = { least: Infinity, seen: 0 });
+  const look = async () => {
+    const count = await countCameras();
+    if (cameraWait !== wait) return;
+    if (count !== null) wait.least = Math.min(wait.least, count);
+    wait.seen = count !== null && count > wait.least && !document.hidden ? wait.seen + 1 : 0;
+    if (wait.seen < CAMERA.seenFor) {
+      setTimeout(look, CAMERA.lookEvery);
+      return;
+    }
+    stopWaiting();
+    action();
+  };
+  look();
+}
+function stopWaiting() {
+  cameraWait = null;
+}
+// A curved screen cannot have a smaller radius than half its diagonal, in mm
+function smallestRadius() {
+  return (M.screen.get() * SETUP.inch) / 2;
+}
+// Distortion of the lens from the last calibration, 0 when it is missing or not possible
+function storedDistortion() {
+  const k1 = Number(store('setup_k1'));
+  return Math.abs(k1) < CameraPointer.LENS.k1Max ? k1 : 0;
+}
+const CAM = {
+  pointer: null, // exists only while the camera is on
+  center: null, // center set with C, kept until the page is reloaded
+  starting: null, // the start under way, an object of its own for each
+  state: 'none',
+  aim: null, // aim in pixels from the center, roll in degrees and place of the camera in mm
+  dist: 0, // distance in mm
+  fps: 0,
+  stats: null,
+  checkedAt: 0,
+  inWorker: false,
+  slow: 0,
+  warned: false,
+  // Returns whether the camera runs: it does not when stop() was called meanwhile
+  async start() {
+    if (this.pointer) return true;
+    let lost = false;
+    this.reset();
+    const form = M.form.get(),
+      p = CameraPointer.createPointer({
+        canvas: cv,
+        smoothing: M.smoothing.get(),
+        screen: { inch: M.screen.get(), curve: form === 'auto' ? null : form === 'flach' ? 0 : Math.max(M.radius.get(), smallestRadius()) },
+        camera: {
+          fov: M.hfov.get(),
+          k1: storedDistortion(),
+          exposure: M.exposure.get() === 'fest' ? 'fixed' : 'auto',
+          center: this.center || undefined,
+        },
+      });
+    this.pointer = p;
+    p.on('state', state => (this.state = MARK_STATES[state] ? state : 'none'));
+    p.on('check', takeMeasure);
+    p.on('calibration', takeLens);
+    p.on('ended', () => {
+      if (this.pointer !== p) return;
+      lost = true;
+      const { starting } = this;
+      this.stop();
+      // During a start withCamera reports it
+      this.starting = starting;
+      if (!starting) cameraLost();
+    });
+    await p.start();
+    if (lost) throw Object.assign(new Error(CAM_ERRORS.lost), { name: 'lost' });
+    if (this.pointer !== p) return false;
+    this.inWorker = p.stats.inWorker;
+    return true;
+  },
+  stop() {
+    stopWaiting();
+    this.starting = null;
+    if (this.pointer) this.pointer.stop();
+    this.pointer = null;
+    this.reset();
+  },
+  reset() {
+    this.aim = this.stats = null;
+    this.state = 'none';
+    this.dist = this.fps = this.slow = 0;
+    this.warned = false;
+  },
+  visible() {
+    return this.aim !== null;
+  },
+  // Once per drawn frame: take over the aim, once per second check the frame rate
+  update() {
+    if (!this.pointer) return;
+    const p = this.pointer.position(),
+      now = performance.now();
+    this.aim = p && { sx: p.x - W / 2, sy: p.y - Hh / 2, cant: p.roll, camera: p.camera };
+    if (p) this.dist = p.distance;
+    this.stats = this.pointer.stats;
+    this.fps = this.stats.fps;
+    if (now - this.checkedAt < 1000) return;
+    this.checkedAt = now;
+    this.watchSpeed();
+    if (this.inWorker && !this.stats.inWorker && G.running)
+      setMsg(T('Erkennung im Ersatzbetrieb'), T('Das Spiel kann etwas ruckeln'), TIMING.msgLong);
+    this.inWorker = this.stats.inWorker;
+  },
+  // When the camera keeps delivering too few images, the game says so once
+  watchSpeed() {
+    this.slow = this.fps && this.fps < CAMERA.slowFps ? this.slow + 1 : 0;
+    if (this.slow < CAMERA.slowAfter || this.warned || !G.running || G.countdown !== null) return;
+    this.warned = true;
+    setMsg(T('Die Kamera liefert nur {0} Bilder je Sekunde', Math.round(this.fps)), T(SLOW_HELP), TIMING.msgLong);
+  },
+  setCenter() {
+    if (!this.pointer || !this.pointer.setCenter()) return false;
+    this.center = this.pointer.center;
+    EYE.at = null;
+    return true;
+  },
+};
+// Slider for the smoothing. In the camera setup it acts on the crosshair at once
+function smoothingSlider(parent, onChange = () => {}) {
+  const s = store('smoothing');
+  return UI.slider(parent, {
+    label: T('Glättung'),
+    hint: T('Weniger: Das Fadenkreuz folgt sofort. Mehr: Es läuft ruhiger, reagiert aber etwas später.'),
+    min: 0,
+    max: 1,
+    step: 0.05,
+    value: s === null ? SETUP.smoothing : Number(s),
+    format: percent,
+    onChange: v => {
+      store('smoothing', v);
+      onChange(v);
+    },
+  });
+}
+function cameraActive() {
+  return G.camTest || G.running;
+}
+// Corner marks, and the dots while measuring. Comes after the content and before the crosshair
+function drawMarks() {
+  if (CAM.pointer) CAM.pointer.drawMarks();
+}
+// Size of the screen from its diagonal: mm per pixel of the page. While the camera is on, the value the library uses
+function mmPerPixel() {
+  if (CAM.pointer) return CAM.pointer.mmPerPixel;
+  return (M.screen.get() * SETUP.inch) / Math.hypot(screen.width, screen.height);
+}
+function centerCamera() {
+  if (CAM.setCenter()) setMsg(T('Mitte gesetzt'), '', TIMING.msgShort);
+}
+// While a start is under way further clicks do not count: they would create two camera streams, and only the second one would be stopped again
+// note: element for the error message, onFail: what follows a failed start. Without a camera the start is repeated once there is one
+async function withCamera(action, note = byId('camError'), onFail = showMenu) {
+  if (CAM.starting) return;
+  const own = (CAM.starting = {});
+  stopWaiting();
+  note.textContent = '';
+  try {
+    if (!(await CAM.start())) return;
+  } catch (e) {
+    // The player has left meanwhile, the answer to an old question changes nothing
+    if (CAM.starting !== own) return;
+    CAM.stop();
+    note.textContent = T(CAM_ERRORS[e.name] || CAM_ERRORS.other);
+    onFail();
+    if (['NotFoundError', 'lost'].includes(e.name)) waitForCamera(() => withCamera(action, note, onFail));
+    return;
+  } finally {
+    if (CAM.starting === own) CAM.starting = null;
+  }
+  action();
+}
+/* The camera was unplugged or its permission withdrawn
+   Situation                         What follows                          Once a camera is plugged in
+   game or countdown                 pause with a message                  the game goes on
+   paused by the player              message                               stays paused, "Resume" starts the camera
+   final screen                      nothing, the result needs no camera   nothing
+   camera setup                      menu with a message                   the setup opens again
+   while the camera starts           withCamera reports it, this function is not called */
+function cameraLost() {
+  if (G.finale) return;
+  const { running, paused, setupFirst } = G;
+  if (!running) showMenu();
+  setPaused(true);
+  byId(running ? 'pauseNote' : 'camError').textContent = T(CAM_ERRORS.lost);
+  if (!running) waitForCamera(() => withCamera(() => startCamTest(setupFirst)));
+  else if (!paused) waitForCamera(() => setPaused(false));
+}
+// Back to the menu, by default to the page shown last
+function showMenu(page = menuPage) {
+  G.look = null;
+  delete document.body.dataset.panel;
+  delete document.body.dataset.look;
+  CAM.stop();
+  AUDIO.stopLoop();
+  G.running = G.paused = G.camTest = G.setupFirst = false;
+  G.finale = null;
+  clearPanel();
+  setInFront(false);
+  for (const id of ['pause', 'result']) byId(id).classList.add('hidden');
+  byId('menu').classList.remove('hidden');
+  openPage(page);
+}
+
+/* ---------- Setup: three items with a traffic light, passed once before the first game ---------- */
+const SETUP_ROWS = [
+  ['setMarks', 'Eckmarken'],
+  ['setSpeed', 'Kamerabildrate'],
+  ['setAim', 'Zielgenauigkeit'],
+];
+// Instructions before the first game: what the player should do, in this order
+const SETUP_STEPS = [
+  'Richte die Kamera auf den Bildschirm, bis alle vier weißen Eckmarken im Kamerabild sind.',
+  'Bewege die Kamera: Das Fadenkreuz folgt ihr. Du musst nichts treffen.',
+  'Zeigt das Fadenkreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.',
+  'Stehen die Anzeigen unten auf Grün oder Gelb, drücke „Weiter zum Spiel“.',
+];
+// For each item: row, grade (good, fair, bad or null for not known yet), display, help
+function setupChecks() {
+  const seen = CAM.visible(),
+    fps = CAM.fps,
+    m = seen ? measureSummary() : null;
+  return [
+    ['setMarks', seen ? 'good' : 'bad', T(seen ? MARK_STATES.ok : MARK_STATES[CAM.state === 'ok' ? 'none' : CAM.state]), markHelp()],
+    ['setSpeed', !fps ? null : fps >= CAMERA.slowFps ? 'good' : 'fair', fps ? fmt(fps, 0) + ' ' + T('Bilder/s') : '-', SLOW_HELP],
+    [
+      'setAim',
+      !m ? null : m.mean <= MEASURE.good ? 'good' : m.mean <= MEASURE.fair ? 'fair' : 'bad',
+      m ? fmt(m.mean, 2) + ' mm' : '-',
+      AIM_HELP,
+    ],
+  ];
+}
+function setupSection(first) {
+  const s = hudSection('Einrichtung');
+  if (first) {
+    const steps = el('ol', 'p-steps');
+    for (const step of SETUP_STEPS) steps.append(el('li', '', T(step)));
+    s.append(el('div', 'p-note', T('Vor dem ersten Spiel, in vier Schritten:')), steps);
+  }
+  for (const [key, label] of SETUP_ROWS) hudRow(s, key, label);
+  HUD.setHelp = el('div', 'p-note');
+  s.append(HUD.setHelp);
+  UI.button(s, { label: T(first ? 'Weiter zum Spiel' : 'Fertig'), primary: true, onClick: finishSetup }).classList.add('p-pause');
+}
+// The grade is not told by its color alone
+const GRADE_SIGN = { good: '✓', fair: '!', bad: '✗' };
+function updateSetupRows() {
+  const checks = setupChecks(),
+    open = checks.find(c => c[1] && c[1] !== 'good');
+  for (const [key, grade, text] of checks) {
+    put(key, (grade ? GRADE_SIGN[grade] + ' ' : '') + text);
+    if (HUD[key]) HUD[key].style.color = grade ? THEME.measure[grade] : '';
+  }
+  put('setHelp', open ? T(open[3]) : checks.every(c => c[1] === 'good') ? T('Alles bereit') : '');
+}
+// The setup counts as done. When it came before the first game, the game begins now
+function finishSetup() {
+  store(SETUP_DONE, '1');
+  const play = G.setupFirst;
+  G.setupFirst = false;
+  if (play) {
+    G.camTest = false;
+    // The camera stays on for the game: no dots and no measurement in it
+    CAM.pointer.check(false);
+    CAM.pointer.cancelCalibration();
+    beginRun();
+  } else showMenu();
+}
+function startCamTest(first = false) {
+  resize();
+  G.camTest = true;
+  G.setupFirst = first;
+  G.testSight = 'kreuz';
+  G.testPage = 'mess';
+  resetMeasure();
+  G.fx = [];
+  G.testHits = [];
+  G.msg = null;
+  G.time = 0;
+  document.getElementById('menu').classList.add('hidden');
+  clearPanel();
+  setInFront(true);
+  setupSection(first);
+  const s = hudSection('Kamera einrichten');
+  HUD.preview = el('canvas', 'p-canvas');
+  s.append(HUD.preview);
+  sizePanelCanvas(HUD.preview, CAMERA.aspect);
+  cameraRows(s);
+  s.append(
+    el('div', 'p-note', T('Das Fadenkreuz zeigt, wohin die Kamera gerichtet ist. Mindestens zwei Eckmarken müssen im Kamerabild sein.')),
+  );
+  smoothingSlider(hudSection('Fadenkreuz'), v => {
+    M.smoothing.set(v);
+    CAM.pointer.smoothing = v;
+  });
+  const g = hudSection('Genauigkeit');
+  measureRows(g);
+  for (const [label, run] of [
+    ['Linse einmessen', startLens],
+    ['Verzögerung messen', startDelay],
+  ])
+    UI.button(g, {
+      label: T(label),
+      onClick: () => {
+        G.testPage = 'mess';
+        run();
+      },
+    }).classList.add('p-pause');
+  keyList([
+    ['Linksklick', 'Probetreffer'],
+    ['C', 'Mitte setzen'],
+    ['V', 'Fadenkreuz wechseln'],
+    ['L', 'Beleuchtung'],
+    ['1 / 2', 'Leuchtstärke − / +'],
+    ['T', 'Messbild / Zielscheibe'],
+    ['X', 'Treffer löschen'],
+    ['Esc', 'Zurück'],
+  ]);
+}
+function renderCamTest() {
+  const measuring = measureActive(),
+    cx = W / 2,
+    cy = Hh / 2;
+  CAM.pointer.check(measuring);
+  ctx.fillStyle = C.testBg;
+  ctx.fillRect(0, 0, W, Hh);
+  if (measuring) drawMeasureGrid();
+  else faceRings(ctx, cx, cy, (Math.min(W, Hh) * CAM_TEST.cardFrac) / TARGETS.issf10.cardMm, []);
+  brighten();
+  drawMarks();
+  if (measuring) drawMeasure();
+  for (const h of G.testHits) circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+  if (CAM.visible()) drawSight(ctx, G.testSight, cx + CAM.aim.sx, cy + CAM.aim.sy, sightInfo(null));
+  drawMessage();
+}
+function cameraRows(s) {
+  hudRow(s, 'camState', 'Eckmarken');
+  hudRow(s, 'camDist', 'Abstand zum Bildschirm');
+  hudRow(s, 'camFps', 'Bilder je Sekunde');
+  hudRow(s, 'camRoll', 'Verkantung');
+  hudRow(s, 'camBend', 'Bildschirmform');
+  hudRow(s, 'camMs', 'Auswertung je Bild');
+  hudRow(s, 'viewFps', 'Darstellung');
+  hudRow(s, 'camFit', 'Abweichung');
+  hudRow(s, 'camField', 'Spielfeld');
+  hudRow(s, 'camWay', 'Berechnung');
+  hudRow(s, 'camLight', 'Belichtung');
+}
+// Camera image with the detected corner marks, only for viewing during the camera setup
+function drawPreview() {
+  const v = CAM.pointer && CAM.pointer.video,
+    c = HUD.preview.getContext('2d'),
+    w = HUD.preview.width,
+    h = HUD.preview.height;
+  if (!v || !v.videoWidth) return;
+  c.fillStyle = C.frameInk;
+  c.fillRect(0, 0, w, h);
+  c.save();
+  if (CAM.visible()) {
+    c.translate(w / 2, h / 2);
+    c.rotate((CAM.aim.cant * Math.PI) / 180);
+    c.translate(-w / 2, -h / 2);
+  } // Keeps the screen upright, the edge of the image tilts with the hand
+  c.globalAlpha = CAM_TEST.previewDim;
+  c.drawImage(v, 0, 0, w, h);
+  c.globalAlpha = 1;
+  // The camera image is dimmed, otherwise the marks in it would count as marks themselves
+  const outlines = CAM.visible() ? CAM.pointer.outlines : null;
+  c.lineWidth = 2 * panelRatio();
+  c.strokeStyle = C.aim;
+  for (const [corner, across, down] of outlines || []) {
+    c.beginPath();
+    for (const p of [across, corner, down]) c.lineTo(p.x * w, p.y * h);
+    c.stroke();
+  }
+  c.restore();
+}
+function updateCameraRows() {
+  if (G.camTest) {
+    updateMeasureRows();
+    updateSetupRows();
+  }
+  const v = CAM.visible(),
+    s = CAM.stats,
+    found = v && s && s.error !== null;
+  put('camFit', found ? fmt(s.error, 2) + ' px' : '-');
+  put('camField', Math.round(W) + ' × ' + Math.round(Hh) + ' (' + fmt(W / Hh, 3) + ')');
+  put('camWay', T(s && s.inWorker ? 'im Hintergrund' : 'in der Seite'));
+  put('camLight', CAM.pointer ? T(CAM.pointer.exposure === 'fixed' ? 'fest eingestellt' : 'automatisch') : '-');
+  put('camMs', s ? fmt(s.ms, 0) + ' ms' : '-');
+  put('viewFps', PACE.fps ? fmt(PACE.fps, 0) + ' ' + T('Bilder/s') : '-');
+  HUD.camState.textContent = v ? T('erkannt') : s && !s.fps ? T('kein Kamerabild') : T(MARK_STATES[CAM.state]);
+  put('camBend', !found ? '-' : s.curve ? Math.round(s.curve / 50) * 50 + 'R' : T('gerade'));
+  put('camDist', v ? fmt(CAM.dist / 1000, 2) + ' m' : '-');
+  put('camFps', fmt(CAM.fps, 0));
+  put('camRoll', v ? sgn(CAM.aim.cant, 1) + '°' : '-');
+}

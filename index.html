@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!--
+SPDX-FileCopyrightText: 2026 Maik-0000FF
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plink Arena</title>
+<meta name="description" content="A game of skill in the browser: the webcam aims, the mouse button fires. No installation, the camera image stays on the device.">
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/looks.css">
+<link rel="stylesheet" href="css/backdrop.css">
+</head>
+<body>
+<div id="stage"><canvas id="view"></canvas></div>
+<aside id="panel"></aside>
+
+<div id="backdrop" aria-hidden="true"></div>
+<div id="menu" class="overlay scenic" data-page="haupt">
+  <section class="page page-main" data-page="haupt">
+    <div class="ov-inner">
+      <h1 id="gameName"></h1>
+      <p class="lead" data-t="Zielen, klicken, treffen."></p>
+      <nav id="mainButtons" class="menu-list"></nav>
+    </div>
+  </section>
+  <section class="page hidden" data-page="spiele">
+    <div class="ov-inner">
+      <header class="page-head"><div class="page-back"></div><h1 data-t="Spiel wählen"></h1></header>
+      <div class="play">
+        <div id="discCards" class="cards"></div>
+        <aside class="detail">
+          <h2 id="discTitle"></h2>
+          <p id="discDesc" class="lead"></p>
+          <p id="discBest" class="best"></p>
+          <div id="discOptions" class="fields"></div>
+          <div id="discStart" class="btnrow"></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+  <section class="page hidden" data-page="einstellungen">
+    <div class="ov-inner">
+      <header class="page-head"><div class="page-back"></div><h1 data-t="Einstellungen"></h1></header>
+      <div id="settings"></div>
+    </div>
+  </section>
+  <section class="page hidden" data-page="ueber">
+    <div class="ov-inner">
+      <header class="page-head"><div class="page-back"></div><h1 data-t="Über das Spiel"></h1></header>
+      <p class="lead" data-t="Ein Geschicklichkeitsspiel für zwischendurch: Die Webcam zielt, die Maustaste löst aus."></p>
+      <p class="lead" data-t="Das Kamerabild wird nur auf diesem Gerät ausgewertet. Es wird weder gespeichert noch übertragen."></p>
+      <p class="lead" data-t="Einstellungen und Bestwerte werden nur in diesem Browser gespeichert."></p>
+      <p class="lead" data-t="Freie Software unter der Lizenz GPL-3.0-or-later. © 2026 Maik-0000FF"></p>
+      <p id="version" class="lead"></p>
+      <section class="legal">
+        <h2 data-t="Datenschutz"></h2>
+        <h3 data-t="Verantwortlich"></h3>
+        <p><a href="https://github.com/Maik-0000FF" target="_blank" rel="noopener noreferrer" data-t="Maik-0000FF, erreichbar über GitHub"></a></p>
+        <h3 data-t="Kamera"></h3>
+        <p data-t="Das Spiel braucht die Kamera, um zu erkennen, wohin du zielst. Der Browser fragt dich vorher um Erlaubnis, und du kannst sie dort jederzeit zurücknehmen."></p>
+        <h3 data-t="Einstellungen und Bestwerte"></h3>
+        <p data-t="Sie bleiben in deinem Browser, weil das Spiel sie braucht (§ 25 Abs. 2 Nr. 2 TDDDG). Ich habe keinen Zugriff darauf. Du löschst sie zusammen mit den Websitedaten im Browser."></p>
+        <h3 data-t="Online-Fassung"></h3>
+        <p data-t="Die Online-Fassung liegt bei GitHub Pages, einem Dienst von GitHub (GitHub, Inc., USA, und GitHub B.V., Niederlande). Beim Aufruf speichert GitHub deine IP-Adresse aus Sicherheitsgründen. Rechtsgrundlage ist mein berechtigtes Interesse an einer sicheren und zuverlässigen Bereitstellung (Art. 6 Abs. 1 lit. f DSGVO)."></p>
+        <p data-t="Dabei können Daten in die USA gelangen. GitHub stützt sich dafür auf Standardvertragsklauseln und nimmt am EU-U.S. Data Privacy Framework teil. Eine genaue Speicherdauer nennt GitHub nicht."></p>
+        <p><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer" data-t="Datenschutzerklärung von GitHub"></a></p>
+        <p data-t="Das Spiel selbst enthält keine Werbung, keine Statistik und keine Cookies. Automatisierte Entscheidungen und Profiling gibt es nicht."></p>
+        <h3 data-t="Deine Rechte"></h3>
+        <p data-t="Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren."></p>
+      </section>
+    </div>
+  </section>
+  <p id="camError" class="toast" role="alert"></p>
+  <noscript><p class="toast">Dieses Spiel braucht JavaScript. This game needs JavaScript.</p></noscript>
+</div>
+
+<div id="pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+  <div class="ov-inner dialog">
+    <h1 id="pauseTitle" data-t="Spiel pausiert"></h1>
+    <p id="pauseNote" class="lead" role="alert"></p>
+    <nav class="menu-list" id="pauseButtons"></nav>
+    <div id="pauseKeys" class="hidden"></div>
+  </div>
+</div>
+
+<div id="result" class="overlay scenic hidden" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+  <div class="ov-inner">
+    <h1 id="resTitle"></h1>
+    <div id="resBody"></div>
+    <div class="btnrow" id="resButtons"></div>
+  </div>
+</div>
+
+<script src="js/config/theme.js"></script>
+<script src="js/config/i18n.js"></script>
+<script src="js/config/constants.js"></script>
+<script src="js/data/gameplay.js"></script>
+<script src="js/data/figures.js"></script>
+<script src="js/core/util.js"></script>
+<script src="js/core/audio.js"></script>
+<script src="js/ui/controls.js"></script>
+<script src="js/ui/card-art.js"></script>
+<script src="js/ui/menu.js"></script>
+<script src="js/ui/backdrop.js"></script>
+<script src="js/game/state.js"></script>
+<script src="js/game/shot.js"></script>
+<script src="js/scenes/star.js"></script>
+<script src="js/vendor/camera-pointer.js"></script>
+<script src="js/camera/camera.js"></script>
+<script src="js/camera/measure.js"></script>
+<script src="js/render/figures.js"></script>
+<script src="js/render/view.js"></script>
+<script src="js/render/sights.js"></script>
+<script src="js/render/backgrounds.js"></script>
+<script src="js/scenes/booth.js"></script>
+<script src="js/scenes/space.js"></script>
+<script src="js/scenes/retro.js"></script>
+<script src="js/scenes/maze.js"></script>
+<script src="js/scenes/runner.js"></script>
+<script src="js/render/cards.js"></script>
+<script src="js/scenes/registry.js"></script>
+<script src="js/game/loop.js"></script>
+<script src="js/ui/hud.js"></script>
+<script src="js/ui/result.js"></script>
+<script src="js/ui/input.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

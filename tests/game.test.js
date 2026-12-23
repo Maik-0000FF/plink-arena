@@ -1,0 +1,1093 @@
+// SPDX-FileCopyrightText: 2026 Maik-0000FF
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+
+/* ======================================================================
+   Test of the game logic without a browser
+
+   Loads the scripts in the order of index.html into a stand-in for the page.
+   Nothing is drawn, but hit areas, structure of the lanes and scoring are calculated for real.
+   Usage: node tests/game.test.js
+   ====================================================================== */
+const fs = require('fs'),
+  path = require('path'),
+  vm = require('vm');
+const ROOT = path.join(__dirname, '..');
+
+// Hit area of a figure: polygon (smoothed ones by their control points) or ellipse
+class Path {
+  constructor() {
+    this.points = [];
+    this.oval = null;
+  }
+  moveTo(x, y) {
+    this.points.push([x, y]);
+  }
+  lineTo(x, y) {
+    this.points.push([x, y]);
+  }
+  quadraticCurveTo(cx, cy) {
+    this.points.push([cx, cy]);
+  }
+  closePath() {}
+  ellipse(x, y, rx, ry, turn) {
+    this.oval = [x, y, rx, ry, turn];
+  }
+  contains(x, y) {
+    if (this.oval) {
+      const [cx, cy, rx, ry, a] = this.oval,
+        dx = x - cx,
+        dy = y - cy;
+      const u = dx * Math.cos(a) + dy * Math.sin(a),
+        v = -dx * Math.sin(a) + dy * Math.cos(a);
+      return (u / rx) ** 2 + (v / ry) ** 2 <= 1;
+    }
+    let inside = false;
+    const p = this.points;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const crosses = p[i][1] > y !== p[j][1] > y;
+      if (crosses && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+    }
+    return inside;
+  }
+}
+
+// Everything else of the page: accepts every access and every call
+function dummy() {
+  return new Proxy(function () {}, {
+    get(_, key) {
+      if (key === 'isPointInPath') return (shape, x, y) => shape.contains(x, y);
+      if (key === Symbol.toPrimitive) return () => 0;
+      if (key === Symbol.iterator) return function* () {};
+      if (key === 'length') return 0;
+      return dummy();
+    },
+    apply: () => dummy(),
+    construct: () => dummy(),
+    set: () => true,
+  });
+}
+
+const stored = {};
+const page = vm.createContext({
+  console,
+  document: dummy(),
+  window: dummy(),
+  getComputedStyle: dummy(),
+  URL: dummy(),
+  Blob: dummy(),
+  Worker: dummy(),
+  Path2D: Path,
+  navigator: { language: 'de' },
+  screen: { width: 1920, height: 1080 },
+  performance: { now: () => 0 },
+  requestAnimationFrame: () => 0,
+  setInterval: () => 0,
+  clearInterval: () => 0,
+  setTimeout: () => 0,
+  localStorage: {
+    getItem: key => (key in stored ? stored[key] : null),
+    setItem: (key, value) => {
+      stored[key] = String(value);
+    },
+  },
+});
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// main.js starts the frame loop and builds the menus, the test needs neither
+const scripts = [...html.matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]).filter(file => file !== 'js/main.js');
+for (const file of scripts) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), page, { filename: file });
+
+// Runs a function in the game: its source is evaluated where the names of the game are known
+const inGame = fn => vm.runInContext('(' + fn + ')()', page);
+
+let failed = 0;
+function check(name, result) {
+  console.log((result ? 'ok   ' : 'FAIL ') + name);
+  if (!result) failed++;
+}
+
+/* global GAME_VERSION, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
+   W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
+   makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
+   updateMaze, update, loseLife, bestText, supportProblem, startGame:writable, offerSetup:writable */
+inGame(() => {
+  W = 1600;
+  Hh = 900;
+  CAM.visible = () => true;
+  CAM.aim = {};
+  CAM.stop = () => {};
+  // Running game of the given kind, without menu and camera
+  globalThis.startGame = disc => {
+    const d = DISCIPLINES[disc];
+    G.s = { disc, tune: LEVELS.mittel.values, figure: 'mix', count: 3, level: 'mittel' };
+    G.look = 'comic';
+    G.time = 5;
+    G.countdown = null;
+    G.readyAt = 0;
+    G.fx = [];
+    G.pending = [];
+    G.msg = null;
+    G.run = {
+      disc: d,
+      mode: d.mode,
+      shots: [],
+      score: 0,
+      scoreDec: 0,
+      lane: null,
+      times: [],
+      startT: 0,
+      timeLeft: 60,
+      lives: 0,
+      wave: 1,
+      streak: 0,
+      tick: 5,
+    };
+    G.running = true;
+    G.run.lane = makeLane();
+  };
+});
+
+check(
+  'Version: the newest entry of the changelog is the version of the game',
+  fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1] === inGame(() => GAME_VERSION),
+);
+
+/* ---------- Knockdown range ---------- */
+check(
+  'Knockdown range: of two figures hit the front one falls',
+  inGame(() => {
+    let wrong = 0,
+      overlapping = 0;
+    for (let n = 0; n < 300; n++) {
+      startGame('gelaende');
+      const [front, back] = G.run.lane.targets;
+      back.side = front.side;
+      back.h = front.h;
+      back.s = front.s + 0.01;
+      const p = targetPos(front),
+        aimX = p.x / front.s,
+        aimY = p.y / front.s;
+      const hit = G.run.lane.targets.filter(t => hitTarget(t, aimX, aimY));
+      if (!hit.length) continue;
+      if (hit.length > 1) overlapping++;
+      const nearest = hit.reduce((a, b) => (a.s <= b.s ? a : b));
+      G.hold = { aimX, aimY };
+      triggerShot();
+      if (nearest.fallT === null || hit.some(t => t !== nearest && t.fallT !== null)) wrong++;
+    }
+    return overlapping > 20 && wrong === 0;
+  }),
+);
+check(
+  'Knockdown range: figures stay in the picture after the window became smaller',
+  inGame(() => {
+    W = 1600;
+    Hh = 900;
+    startGame('gelaende');
+    W = 700;
+    const V = viewParams();
+    const inView = G.run.lane.targets.every(t => {
+      const x = V.cx + (targetPos(t).x * V.k) / t.s;
+      return x > 0 && x < W;
+    });
+    W = 1600;
+    return inView;
+  }),
+);
+
+check(
+  'Knockdown range: the fence has posts over the whole width and two boards per section',
+  inGame(() => {
+    W = 1600;
+    Hh = 900;
+    startGame('gelaende');
+    // Canvas that only counts
+    const count = { fill: 0, stroke: 0 },
+      pen = { fill: () => count.fill++, stroke: () => count.stroke++, createLinearGradient: () => ({ addColorStop() {} }) };
+    for (const name of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'ellipse', 'arc']) pen[name] = () => {};
+    const V = viewParams(),
+      visible = (((W / 2 / V.k) * FIELD.maxDist * FENCE.far) / 1000) * 2;
+    paintFence(pen, V, Math.random);
+    const posts = Math.floor(visible / FENCE.gap) + 3,
+      boards = (posts - 1) * FENCE.rails.length;
+    // for each board one area and one line, for each post shadow, trunk, head and four nails
+    return Math.abs(count.stroke - boards) <= FENCE.rails.length && Math.abs(count.fill - boards - posts * 7) <= 7 + FENCE.rails.length;
+  }),
+);
+
+/* ---------- Shooting gallery ---------- */
+check(
+  'Shooting gallery: rebuilt only when its width changes',
+  inGame(() => {
+    W = 1600;
+    Hh = 900;
+    startGame('bude');
+    const first = G.run.lane;
+    refitLane();
+    const kept = G.run.lane === first;
+    W = 900;
+    refitLane();
+    const rebuilt = G.run.lane !== first && G.run.lane.fit === boothHalf();
+    W = 1600;
+    return kept && rebuilt;
+  }),
+);
+check(
+  'Shooting gallery: covering after the table',
+  inGame(() => {
+    W = 2400;
+    Hh = 900;
+    startGame('bude');
+    const B = BOOTH,
+      half = boothHalf(),
+      duck = G.run.lane.targets.find(t => t.row === B.ducks),
+      plate = G.run.lane.targets.find(t => t.a !== undefined);
+    const covered = [
+      boothCovers(duck, half + 50, -100), // beside the booth
+      boothCovers(duck, half - 10, -100), // on the curtain
+      boothCovers(plate, 0, -(B.counter + 5)), // on the counter
+      boothCovers(plate, 0, -(B.awning[1] - 60)), // on the awning
+      boothCovers(duck, 0, -(B.ducks.y + 20)), // below the wave of its own track
+    ];
+    const free = [
+      boothCovers(duck, 0, -(B.ducks.y - 40)), // above the wave
+      boothCovers(plate, 0, -(B.ducks.y + 20)), // the wave covers only figures of its track
+      boothCovers(plate, 0, -B.wheel.y), // in the middle of the wheel
+    ];
+    W = 1600;
+    return stageHalf() > half && covered.every(Boolean) && !free.some(Boolean);
+  }),
+);
+check(
+  'Shooting gallery: a duck behind the curtain cannot be hit, in the middle it can',
+  inGame(() => {
+    W = 2400;
+    Hh = 900;
+    startGame('bude');
+    const B = BOOTH,
+      duck = G.run.lane.targets.find(t => t.row === B.ducks);
+    let behind = 0,
+      hitBehind = 0,
+      hitOpen = 0;
+    for (let time = 0; time < 40; time += 0.05) {
+      G.time = time;
+      const p = flipY(boothPos(duck)),
+        hit = hitTarget(duck, p.x / duck.s, p.y / duck.s);
+      if (Math.abs(p.x) >= boothHalf() - B.curtain) {
+        behind++;
+        if (hit) hitBehind++;
+      } else if (Math.abs(p.x) < 200 && hit) hitOpen++;
+    }
+    W = 1600;
+    return behind > 10 && hitBehind === 0 && hitOpen > 0;
+  }),
+);
+check(
+  'Star board: rows and columns on the left, nothing overlaps',
+  inGame(() => {
+    const B = BOOTH,
+      K = B.stars,
+      box = FIGURES.stern.box,
+      largest = LEVELS.leicht.values.size;
+    let good = (box.x1 - box.x0) * largest < K.stepX && (box.y1 - box.y0) * largest < K.stepY;
+    for (const [width, columns] of [
+      [1600, 9],
+      [1200, 6],
+      [1000, 4],
+    ]) {
+      W = width;
+      Hh = 900;
+      startGame('bude');
+      const all = G.run.lane.targets,
+        stars = all.filter(t => t.fig === 'stern'),
+        inner = boothHalf() - B.curtain;
+      const grid =
+        new Set(stars.map(t => t.x)).size === columns &&
+        new Set(stars.map(t => t.rail)).size === K.rows &&
+        stars.length === columns * K.rows;
+      const placed = stars.every(
+        t => t.x < -B.wheel.r && t.x - box.x1 * t.mm > -inner && boothPos(t).y + box.y0 * t.mm > B.awning[1] && t.rail < B.ducks.y,
+      );
+      const othersRight = all.filter(t => t.fig !== 'stern' && !t.row && t.a === undefined).every(t => t.x > 0);
+      good = good && grid && placed && othersRight;
+    }
+    W = 1600;
+    return good;
+  }),
+);
+check(
+  'Star: a hit counts, the stem does not, the star returns',
+  inGame(() => {
+    W = 1600;
+    Hh = 900;
+    startGame('bude');
+    const star = G.run.lane.targets.find(t => t.fig === 'stern'),
+      p = flipY(boothPos(star)),
+      box = FIGURES.stern.box;
+    const aimAt = up => [p.x / star.s, (p.y + up * star.mm) / star.s];
+    const stem = hitTarget(star, ...aimAt(-(box.y1 - 4))),
+      body = hitTarget(star, ...aimAt(0));
+    const [aimX, aimY] = aimAt(0);
+    G.hold = { aimX, aimY };
+    triggerShot();
+    const scored = star.goneT !== null && G.run.score === KINDS.stern.pts;
+    G.time += KINDS.stern.respawn + 0.1;
+    updateBooth();
+    return !stem && body && scored && star.goneT === null;
+  }),
+);
+
+check(
+  'Pixel Invasion: the formation moves sideways before it drops, in every window',
+  inGame(() => {
+    const size = [W, Hh],
+      result = [
+        [960, 1024],
+        [700, 1000],
+        [1600, 900],
+      ].map(([w, h]) => {
+        W = w;
+        Hh = h;
+        startGame('invasion');
+        G.run.lives = 3;
+        const { targets } = G.run.lane,
+          first = { x: targets[0].x, y: targets[0].y };
+        let steps = 0;
+        while (targets[0].y === first.y && steps < 200) {
+          G.time += 1;
+          update(0);
+          steps++;
+        }
+        // Outermost figure at the turn, still inside of the picture
+        const most = Math.max(...targets.map(t => Math.abs(t.x)));
+        return steps >= INVASION.travel / INVASION.step && most < stageHalf();
+      });
+    [W, Hh] = size;
+    return result.every(Boolean);
+  }),
+);
+
+check(
+  'Slider: keeps measured values it cannot show, after the table in js/ui/controls.js',
+  inGame(() => {
+    const real = document;
+    // An input like in the browser: within its range and on its steps
+    document = {
+      createElement: () => {
+        let v = 0;
+        return {
+          classList: { toggle() {} },
+          append() {},
+          setAttribute() {},
+          addEventListener() {},
+          get value() {
+            return String(v);
+          },
+          set value(x) {
+            const n = Number(x);
+            if (!Number.isFinite(n)) return;
+            v = Number((Math.round(Math.min(this.max, Math.max(this.min, n)) / this.step) * this.step).toFixed(3));
+          },
+        };
+      },
+    };
+    const make = exact => UI.slider({ append() {} }, { label: '', min: 36, max: 110, step: 0.1, value: 70, exact }),
+      after = (s, v) => (s.set(v), s.get()),
+      plain = make(),
+      exact = make([35, 120]),
+      found = [after(plain, 68.4), after(plain, 115.37), after(exact, 68.37), after(exact, 115.37), after(exact, 500), after(exact, NaN)];
+    document = real;
+    return found.join() === '68.4,110,68.37,115.37,110,110';
+  }),
+);
+
+check(
+  'Running target: the side walls stop a shot, in the window it counts',
+  inGame(() => {
+    const at = x => {
+      startGame('laufend');
+      const lane = currentLane(),
+        V = viewParams();
+      G.s.count = 20;
+      // The middle of the target is where the shot goes
+      G.time = lane.runT + RUNNER.pause + runnerTime(lane) * ((((x - V.cx) * V.d) / V.k / runnerSpan() + 1) / 2);
+      G.hold = { aimX: (x - V.cx) / V.k, aimY: 0 };
+      triggerShot();
+      return G.run.scoreDec;
+    };
+    return at(W * RUNNER.wall * 0.8) === 0 && at(W / 2) > 10;
+  }),
+);
+check(
+  'Best result: the custom level has one for each set of values, the others one each',
+  inGame(() => {
+    const own = (size, align) => bestKey('bude', 60, 'eigene', { tune: { size, speed: 1 }, align }),
+      hard = bestKey('bude', 60, 'schwer', { tune: { size: 0.85, speed: 1.25 }, align: 'ein' });
+    return new Set([own(1, 'aus'), own(1.6, 'aus'), own(1, 'ein')]).size === 3 && hard === 'best_bude_60_schwer';
+  }),
+);
+check(
+  'Stored values: only real choices are taken, a distortion only when it is possible',
+  inGame(() => {
+    const found = ['0.02', '5', 'abc', null].map(v => {
+      if (v === null) localStorage.setItem('setup_k1', '');
+      else store('setup_k1', v);
+      return storedDistortion();
+    });
+    return found.join() === '0.02,0,0,0' && known(LEVELS)('schwer') && !known(LEVELS)('constructor') && !known(LEVELS)(null);
+  }),
+);
+
+/* ---------- Scoring and feedback ---------- */
+check(
+  'Best result: time in games against the clock, otherwise points',
+  inGame(
+    () =>
+      bestText(DISCIPLINES.stern, 5.234) === '5,23 s' &&
+      bestText(DISCIPLINES.bude, 42) === '42' &&
+      bestText(DISCIPLINES.ringe, 98) === '98,0',
+  ),
+);
+check(
+  'Outer Space: only the comet is rare',
+  inGame(
+    () =>
+      Object.keys(KINDS)
+        .filter(k => KINDS[k].rare)
+        .join() === 'komet',
+  ),
+);
+check(
+  'Comic words: can be turned off, the points then appear as a number',
+  inGame(() => {
+    startGame('bude');
+    const words = () => {
+      G.fx = [];
+      return comicBurst(100, 100, 'metal', '+1') && G.fx.some(f => f.kind === 'comic');
+    };
+    const byDefault = words();
+    M.words = { get: () => 'aus' };
+    const off = !words();
+    const duck = G.run.lane.targets.find(t => t.row === BOOTH.ducks);
+    G.time = 0;
+    while (Math.abs(boothPos(duck).x) > 200) G.time += 0.05;
+    const p = flipY(boothPos(duck));
+    G.fx = [];
+    G.hold = { aimX: p.x / duck.s, aimY: p.y / duck.s };
+    triggerShot();
+    const plain = G.fx.some(f => f.kind === 'text') && !G.fx.some(f => f.kind === 'comic');
+    M.words = { get: () => 'ein' };
+    const on = words();
+    delete M.words;
+    return byDefault && off && plain && on;
+  }),
+);
+check(
+  'Loss of a life: flash, last life announced, end at zero',
+  inGame(() => {
+    startGame('labyrinth');
+    G.run.lives = 2;
+    const goesOn = loseLife('Erwischt');
+    const announced = G.msg.sub === T('Letztes Leben') && G.fx.some(f => f.kind === 'flash' && f.power === FX.flashPower);
+    const ended = !loseLife('Erwischt') && G.finale !== null && G.finale.text === T('Spiel vorbei!');
+    G.finale = null;
+    return goesOn && announced && ended;
+  }),
+);
+check(
+  'Pixel Maze: an enemy that reaches you costs a life',
+  inGame(() => {
+    startGame('labyrinth');
+    G.run.lives = 3;
+    const lane = G.run.lane,
+      foe = lane.targets.find(t => t.foe);
+    if (!foe) return false;
+    foe.at = lane.q + MAZE.reach / 2;
+    lane.safeT = 0;
+    updateMaze(lane, 0.016);
+    return G.run.lives === 2 && foe.goneT !== null;
+  }),
+);
+check(
+  'Game against the clock: the last seconds tick without a flash, the final screen comes before the result',
+  inGame(() => {
+    startGame('bude');
+    G.s.count = 60;
+    G.run.startT = 0;
+    G.time = 56.5;
+    const played = [],
+      realPlay = AUDIO.play;
+    AUDIO.play = (name, delay, pitch) => played.push([name, pitch]);
+    update(0.016);
+    const ticked = played.some(([name]) => name === 'tick') && !G.fx.some(f => f.kind === 'flash') && G.finale === null;
+    G.time = 60.5;
+    update(0.016);
+    const finale = G.finale !== null && G.finale.text === T('Zeit abgelaufen!') && G.running && played.some(([name]) => name === 'ende');
+    // No shot is fired on the final screen, the result follows after its duration
+    const shots = G.run.shots.length;
+    triggerShot();
+    const frozen = G.run.shots.length === shots;
+    tickFinale();
+    const waits = G.finale !== null;
+    G.finale.at = -Infinity;
+    tickFinale();
+    AUDIO.play = realPlay;
+    return ticked && finale && frozen && waits && G.finale === null && !G.running;
+  }),
+);
+
+/* ---------- Sights with two parts, after the table of sightPlanes in js/render/sights.js ---------- */
+check(
+  'Two-part sights: aligned, moved, turned, held beside the eye',
+  inGame(() => {
+    const camera = { x: 40, y: -30, z: 800 },
+      aim = { x: 100, y: 50 },
+      eye = alignedEye(camera, aim),
+      far = p => Math.hypot(p.x, p.y),
+      parts = (c, a) => sightPlanes(c, a, eye),
+      still = parts(camera, aim),
+      along = parts(barrelPoint(camera, aim, 120), aim),
+      moved = parts({ ...camera, x: camera.x + 10 }, { ...aim, x: aim.x + 10 }),
+      turned = parts(camera, { ...aim, y: aim.y + 60 }),
+      beside = parts({ ...camera, z: camera.z + 900 }, aim);
+    return (
+      [still, along].every(p => far(p.rear) < 1e-6 && far(p.front) < 1e-6) &&
+      [moved, turned].every(p => far(p.front) > 1 && far(p.rear) > far(p.front)) &&
+      moved.rear.x > 0 &&
+      Math.abs(moved.rear.y) < 1e-6 &&
+      Math.abs(turned.rear.x) < far(turned.rear) &&
+      beside.rear === null
+    );
+  }),
+);
+check(
+  'Difficulty: only Hard lines up the sights, a level resets the fine-tuning, the custom one keeps it',
+  inGame(() => {
+    const real = { ...M },
+      box = v => ({ get: () => v, set: x => (v = x) });
+    Object.assign(M, { tune: { size: box(9), speed: box(9) }, align: box('aus') });
+    const after = id => {
+      applyLevel(id);
+      return [M.tune.size.get(), M.tune.speed.get(), M.align.get()].join();
+    };
+    const found = ['schwer', 'eigene', 'mittel', 'leicht'].map(after);
+    for (const k of Object.keys(M)) delete M[k];
+    Object.assign(M, real);
+    return found.join(' ') === '0.85,1.25,ein 0.85,1.25,ein 1,1,aus 1.3,0.75,aus';
+  }),
+);
+check(
+  'Two-part sights: they move only when the player lines them up, C and the countdown align them again',
+  inGame(() => {
+    startGame('bude');
+    const { aim } = CAM,
+      at = x => (CAM.aim = { sx: x, sy: 0, cant: 0, camera: { x: 0, y: 0, z: 800 } }),
+      off = () => {
+        const p = movingParts();
+        return p && Math.hypot(p.rear.x, p.rear.y) > 1;
+      };
+    M.screen = { get: () => 27 };
+    G.s.sight = 'kimme';
+    at(0);
+    const medium = movingParts() === null;
+    G.s.align = 'ein';
+    G.s.sight = 'kreuz';
+    const cross = movingParts() === null;
+    G.s.sight = 'kimme';
+    EYE.at = null;
+    const first = off();
+    at(200);
+    const drifted = off();
+    EYE.at = null;
+    const again = off();
+    at(-200);
+    G.countdown = 2;
+    const counting = off();
+    G.countdown = null;
+    CAM.aim = aim;
+    EYE.at = null;
+    delete M.screen;
+    return medium && cross && first === false && drifted && again === false && counting === false;
+  }),
+);
+
+/* ---------- Camera: brightness, frame rate, setup ---------- */
+check(
+  'Brightening: only with automatic exposure and only as far as needed',
+  inGame(() => {
+    // Table in js/render/view.js: mean brightness, target, expected brightness afterwards
+    const cases = [
+      [10, null, 10],
+      [200, 168, 200],
+      [168, 168, 168],
+      [10, 168, 168],
+      [0, 168, 168],
+    ];
+    return cases.every(([mean, target, after]) => Math.abs(mean + (255 - mean) * liftFor(mean, target) - after) < 1e-9);
+  }),
+);
+check(
+  'Brightening: off by default, turned on only with automatic exposure',
+  inGame(() => {
+    const { pointer } = CAM,
+      target = (choice, background) => {
+        M.brighten = choice && { get: () => choice };
+        CAM.pointer = { background };
+        return liftTarget();
+      },
+      gray = 'rgb(168, 168, 168)',
+      found = [target(undefined, gray), target('aus', gray), target('ein', null), target('ein', gray)];
+    delete M.brighten;
+    CAM.pointer = pointer;
+    return found.join() === [null, null, null, 168].join();
+  }),
+);
+check(
+  'Camera: settings reach the library, the center set by the player survives a restart',
+  inGame(() => {
+    const real = { CameraPointer, stop: CAM.stop, M: { ...M } },
+      made = [],
+      value = v => ({ get: () => v });
+    CameraPointer = {
+      LENS: real.CameraPointer.LENS,
+      createPointer: o => {
+        made.push(o);
+        return {
+          on() {},
+          start: async () => {},
+          stop() {},
+          stats: { inWorker: true },
+          setCenter: () => true,
+          center: { x: 0.6, y: 0.5, roll: 0.1 },
+        };
+      },
+    };
+    Object.assign(M, {
+      screen: value(32),
+      radius: value(1500),
+      hfov: value(69),
+      form: value('gebogen'),
+      exposure: value('fest'),
+      smoothing: value(0.3),
+    });
+    CAM.start();
+    CAM.setCenter();
+    CAM.pointer = null;
+    Object.assign(M, { form: value('auto'), exposure: value('auto') });
+    CAM.start();
+    CAM.pointer = null;
+    CAM.center = null;
+    Object.assign(M, { form: value('flach') });
+    CAM.start();
+    CAM.pointer = null;
+    CameraPointer = real.CameraPointer;
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    const [a, b, c] = made;
+    return (
+      a.screen.inch === 32 &&
+      a.screen.curve === 1500 &&
+      a.camera.fov === 69 &&
+      a.smoothing === 0.3 &&
+      a.camera.exposure === 'fixed' &&
+      a.camera.center === undefined &&
+      b.screen.curve === null &&
+      b.camera.exposure === 'auto' &&
+      b.camera.center.x === 0.6 &&
+      c.screen.curve === 0
+    );
+  }),
+);
+check(
+  'Setup: traffic light for corner marks, camera frame rate and aiming accuracy',
+  inGame(() => {
+    const summary = measureSummary,
+      grades = () =>
+        setupChecks()
+          .map(c => c[1])
+          .join();
+    let mean = MEASURE.good;
+    measureSummary = () => ({ mean, max: mean, n: 15 });
+    CAM.visible = () => true;
+    CAM.aim = {};
+    CAM.state = 'ok';
+    CAM.fps = CAMERA.slowFps;
+    const allGood = grades() === 'good,good,good';
+    CAM.fps = CAMERA.slowFps - 1;
+    mean = MEASURE.fair;
+    const fair = grades() === 'good,fair,fair';
+    mean = MEASURE.fair + 0.1;
+    const bad = grades() === 'good,fair,bad';
+    CAM.visible = () => false;
+    CAM.fps = 0;
+    CAM.state = 'bright';
+    const lost = grades() === 'bad,,' && setupChecks()[0][2] === T(MARK_STATES.bright);
+    measureSummary = summary;
+    CAM.visible = () => true;
+    return allGood && fair && bad && lost;
+  }),
+);
+check(
+  'Camera: a lasting low frame rate is reported once during the game',
+  inGame(() => {
+    startGame('bude');
+    CAM.slow = 0;
+    CAM.warned = false;
+    CAM.fps = CAMERA.slowFps - 5;
+    for (let second = 1; second < CAMERA.slowAfter; second++) CAM.watchSpeed();
+    const early = G.msg === null;
+    CAM.watchSpeed();
+    const warned = G.msg !== null && CAM.warned;
+    G.msg = null;
+    CAM.watchSpeed();
+    const once = G.msg === null;
+    CAM.fps = CAMERA.slowFps;
+    CAM.watchSpeed();
+    return early && warned && once && CAM.slow === 0;
+  }),
+);
+check(
+  'The first start leads through the setup, later ones straight into the game',
+  inGame(() => {
+    const real = { beginRun, startCamTest, withCamera },
+      seen = [];
+    withCamera = action => action();
+    beginRun = () => seen.push('game');
+    startCamTest = first => {
+      seen.push(first ? 'setup' : 'camera');
+      G.camTest = true;
+      G.setupFirst = first;
+    };
+    const { pointer } = CAM,
+      calls = [];
+    CAM.pointer = { check: on => calls.push('check ' + on), cancelCalibration: () => calls.push('cancel') };
+    startRun();
+    finishSetup();
+    startRun();
+    CAM.pointer = pointer;
+    // A result of the lens that arrives in the game changes nothing
+    CHECK.lens = null;
+    takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
+    ({ beginRun, startCamTest, withCamera } = real);
+    return (
+      seen.join() === 'setup,game,game' &&
+      calls.join() === 'check false,cancel' &&
+      CHECK.lens === null &&
+      store(SETUP_DONE) === '1' &&
+      !G.camTest
+    );
+  }),
+);
+
+// Row by row after the table of cameraLost in js/camera/camera.js, with a stand-in for the library whose camera can be unplugged
+const lostCases = inGame(async () => {
+  const real = { CameraPointer, stop: CAM.stop, M: { ...M }, document, showMenu, startCountdown },
+    notes = {},
+    made = [],
+    seen = {},
+    timers = [],
+    settle = async () => {
+      for (let i = 0; i < 20; i++) await null;
+    };
+  let failure = null,
+    menus = 0,
+    cameras = 1;
+  const realTimer = setTimeout,
+    realSave = saveSettings,
+    realSetup = startCamTest;
+  setTimeout = f => timers.push(f);
+  saveSettings = () => {};
+  navigator.mediaDevices = { enumerateDevices: async () => Array.from({ length: cameras }, () => ({ kind: 'videoinput' })) };
+  // Looks for a camera so many times
+  const look = async times => {
+    for (; times > 0; times--) {
+      for (const f of timers.splice(0)) f();
+      await settle();
+    }
+  };
+  for (const k of ['screen', 'radius', 'hfov', 'form', 'exposure', 'smoothing']) M[k] = { get: () => 1 };
+  M.pauseList = { focus() {} };
+  CAM.stop = function () {
+    stopWaiting();
+    this.starting = null;
+    this.pointer = null;
+  };
+  document = {
+    getElementById: id =>
+      (notes[id] ??= { textContent: '', dataset: {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false } }),
+    querySelectorAll: () => [],
+    querySelector: () => null,
+  };
+  showMenu = () => {
+    menus++;
+    CAM.stop();
+    G.running = G.paused = G.camTest = false;
+  };
+  startCountdown = () => {};
+  CameraPointer = {
+    MARKS: real.CameraPointer.MARKS,
+    LENS: real.CameraPointer.LENS,
+    createPointer() {
+      const on = {},
+        p = {
+          on: (event, f) => (on[event] = f),
+          start: async () => {
+            if (failure === 'unplug') on.ended();
+            else if (failure) throw Object.assign(new Error(failure), { name: failure });
+          },
+          stop() {},
+          stats: { inWorker: true },
+          unplug: () => on.ended(),
+        };
+      made.push(p);
+      return p;
+    },
+  };
+  const lost = T(CAM_ERRORS.lost),
+    begin = async () => {
+      startGame('bude');
+      G.paused = false;
+      G.finale = null;
+      CAM.pointer = null;
+      failure = null;
+      menus = 0;
+      cameras = 1;
+      for (const id of Object.keys(notes)) notes[id].textContent = '';
+      await CAM.start();
+    },
+    unplug = () => made.at(-1).unplug();
+
+  await begin();
+  const run = G.run;
+  unplug();
+  seen.game = G.running && G.paused && byId('pauseNote').textContent === lost && menus === 0;
+  failure = 'NotFoundError';
+  setPaused(false);
+  await settle();
+  seen.stillGone = G.paused && G.running && menus === 0 && byId('pauseNote').textContent === T(CAM_ERRORS.NotFoundError);
+  failure = 'unplug';
+  setPaused(false);
+  await settle();
+  seen.goneAgain = G.paused && byId('pauseNote').textContent === lost && CAM.pointer === null;
+  failure = null;
+  setPaused(false);
+  await settle();
+  seen.resumed = !G.paused && G.running && G.run === run && byId('pauseNote').textContent === '' && CAM.pointer === made.at(-1);
+
+  await begin();
+  const paused = G.run;
+  setPaused(true);
+  CAM.stop();
+  failure = 'NotFoundError';
+  store(SETUP_DONE, '1');
+  startRun();
+  await settle();
+  seen.restart = G.running && G.paused && G.run === paused && menus === 0 && byId('pauseNote').textContent === T(CAM_ERRORS.NotFoundError);
+
+  await begin();
+  setPaused(true);
+  unplug();
+  seen.paused = G.paused && byId('pauseNote').textContent === lost;
+
+  await begin();
+  G.finale = { text: '', at: 0 };
+  unplug();
+  seen.finale = !G.paused && G.running && menus === 0;
+
+  await begin();
+  G.running = false;
+  G.camTest = true;
+  unplug();
+  seen.setup = menus === 1 && !G.camTest && byId('camError').textContent === lost;
+
+  await begin();
+  CAM.stop();
+  failure = 'unplug';
+  let acted = false;
+  await withCamera(() => (acted = true));
+  seen.starting = !acted && menus === 1 && byId('camError').textContent === lost;
+
+  // Row by row after the table of waitForCamera
+  await begin();
+  const before = G.run;
+  unplug();
+  await look(3);
+  cameras = 0;
+  await look(3);
+  cameras = 1;
+  await look(1);
+  const early = !G.paused;
+  await look(1);
+  seen.plugged = !early && !G.paused && G.running && G.run === before && byId('pauseNote').textContent === '';
+
+  await begin();
+  setPaused(true);
+  unplug();
+  cameras = 0;
+  await look(2);
+  cameras = 1;
+  await look(4);
+  seen.pluggedPaused = G.paused;
+
+  await begin();
+  cameras = 2;
+  unplug();
+  await look(1);
+  cameras = 1;
+  await look(4);
+  const kept = G.paused;
+  cameras = 2;
+  await look(2);
+  seen.second = kept && !G.paused;
+
+  // The player is in another tab
+  await begin();
+  unplug();
+  cameras = 0;
+  await look(2);
+  document.hidden = true;
+  cameras = 1;
+  await look(4);
+  setPaused(false);
+  await settle();
+  const unseen = G.paused;
+  document.hidden = false;
+  await look(3);
+  seen.hidden = unseen && !G.paused;
+
+  // The browser still asks, the player leaves and starts again. The answer to the old question changes nothing
+  await begin();
+  CAM.stop();
+  G.running = false;
+  let answer = null;
+  failure = null;
+  const { createPointer } = CameraPointer;
+  CameraPointer.createPointer = () => ({ ...createPointer(), start: () => new Promise((_, no) => (answer = no)) });
+  acted = false;
+  withCamera(() => (acted = true));
+  CAM.stop();
+  CameraPointer.createPointer = createPointer;
+  await withCamera(() => (acted = 'second'));
+  answer(Object.assign(new Error(''), { name: 'NotAllowedError' }));
+  await settle();
+  seen.twice = acted === 'second' && CAM.pointer !== null && menus === 0 && byId('camError').textContent === '';
+
+  // A start from the menu without a camera
+  const without = async name => {
+    await begin();
+    CAM.stop();
+    G.running = false;
+    failure = name;
+    cameras = 0;
+    acted = false;
+    await withCamera(() => (acted = true));
+    await look(2);
+    const waits = !acted;
+    failure = null;
+    return waits;
+  };
+  const waits = await without('NotFoundError');
+  cameras = 1;
+  await look(2);
+  seen.menu = waits && acted && byId('camError').textContent === '';
+
+  await without('NotFoundError');
+  openPage('ueber');
+  await settle();
+  cameras = 1;
+  await look(3);
+  seen.otherPage = !acted && byId('camError').textContent === '';
+
+  await without('NotAllowedError');
+  cameras = 1;
+  await look(4);
+  seen.denied = !acted && byId('camError').textContent === T(CAM_ERRORS.NotAllowedError);
+
+  await begin();
+  let opened = null;
+  startCamTest = first => (opened = first);
+  G.running = false;
+  G.camTest = G.setupFirst = true;
+  unplug();
+  cameras = 0;
+  await look(2);
+  cameras = 1;
+  await look(2);
+  seen.setupAgain = opened === true;
+
+  G.setupFirst = false;
+  CAM.stop();
+  setTimeout = realTimer;
+  saveSettings = realSave;
+  startCamTest = realSetup;
+  G.finale = null;
+  G.running = G.paused = false;
+  CAM.pointer = null;
+  for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+  Object.assign(M, real.M);
+  CAM.stop = real.stop;
+  ({ CameraPointer, document, showMenu, startCountdown } = real);
+  return seen;
+});
+const LOST_CASES = {
+  game: 'the game pauses with a message',
+  stillGone: 'resuming without a camera keeps the pause and the run',
+  goneAgain: 'unplugged again while resuming',
+  resumed: 'resuming with a camera continues the same run',
+  restart: 'restart without a camera keeps the paused game',
+  paused: 'a paused game shows the message too',
+  finale: 'the final screen goes on',
+  setup: 'the camera setup returns to the menu with a message',
+  starting: 'unplugged while the camera starts',
+  plugged: 'plugged in again the game goes on without a click',
+  pluggedPaused: 'a game paused by the player stays paused',
+  second: 'another camera that was there all the time does not count',
+  twice: 'a second start does not wait for an old question of the browser',
+  hidden: 'in a hidden tab the game waits until the player is back',
+  menu: 'a start without a camera continues once there is one',
+  otherPage: 'on another page only the message disappears',
+  denied: 'without permission nothing is repeated',
+  setupAgain: 'the camera setup opens again',
+};
+
+/* ---------- Check at the start, case by case after the table in js/camera/camera.js ---------- */
+inGame(() => {
+  // Pretend a page with the given properties and run the check
+  globalThis.offerSetup = (given = {}) => {
+    const d = { roundRect: true, media: true, http: false, finePointer: true, cameras: 1, listFails: false, ...given };
+    globalThis.CanvasRenderingContext2D = function () {};
+    if (d.roundRect) globalThis.CanvasRenderingContext2D.prototype.roundRect = () => {};
+    globalThis.location = { protocol: d.http ? 'http:' : 'https:' };
+    globalThis.matchMedia = () => ({ matches: d.finePointer });
+    const devices = [{ kind: 'audioinput' }, ...Array.from({ length: d.cameras }, () => ({ kind: 'videoinput' }))];
+    globalThis.navigator.mediaDevices = d.media
+      ? {
+          getUserMedia() {},
+          enumerateDevices: async () => {
+            if (d.listFails) throw new Error('blocked');
+            return devices;
+          },
+        }
+      : undefined;
+    return supportProblem();
+  };
+});
+const SUPPORT_CASES = [
+  ['everything there', {}, () => null],
+  ['browser too old', { roundRect: false }, () => SUPPORT.old],
+  ['http without a camera interface', { media: false, http: true }, () => SUPPORT.insecure],
+  ['no camera interface', { media: false }, () => SUPPORT.noAccess],
+  ['no precise pointer', { finePointer: false }, () => SUPPORT.noMouse],
+  ['no camera', { cameras: 0 }, () => CAM_ERRORS.NotFoundError],
+  ['device list not readable', { listFails: true }, () => null],
+  ['too old and without a camera: too old counts', { roundRect: false, cameras: 0 }, () => SUPPORT.old],
+];
+(async () => {
+  const lost = await lostCases;
+  for (const [key, name] of Object.entries(LOST_CASES)) check('Camera lost: ' + name, lost[key] === true);
+  for (const [name, given, expected] of SUPPORT_CASES) {
+    const found = await vm.runInContext('offerSetup(' + JSON.stringify(given) + ')', page);
+    check('Check at the start: ' + name, found === inGame(expected));
+  }
+  process.exit(failed ? 1 : 0);
+})();

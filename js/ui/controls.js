@@ -1,0 +1,344 @@
+// SPDX-FileCopyrightText: 2026 Maik-0000FF
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+
+/* ======================================================================
+   Building blocks of the interface (built once, used everywhere)
+   ====================================================================== */
+const UI = {
+  closeOpen: null,
+  ids: 0,
+  // Unique id for an element that another one refers to
+  name(e, kind) {
+    e.id = kind + UI.ids++;
+    return e.id;
+  },
+  // The arrow keys move the focus between the elements of a group. go(n): what follows besides that
+  arrows(parent, all, keys, go = () => {}) {
+    parent.addEventListener('keydown', e => {
+      const d = keys[e.key],
+        i = all.indexOf(document.activeElement);
+      if (!d || i < 0) return;
+      e.preventDefault();
+      const n = (i + d + all.length) % all.length;
+      go(n);
+      all[n].focus();
+    });
+  },
+  // Explanation below a control, also read out by screen readers. Without a text nothing is added
+  hint(field, control, text) {
+    if (!text) return;
+    const h = el('div', 'ui-hint', text);
+    control.setAttribute('aria-describedby', UI.name(h, 'hint'));
+    field.append(h);
+  },
+  choice(parent, { label, hint, options, value, onChange }) {
+    const wrap = el('div', 'ui-field'),
+      lab = el('div', 'ui-label'),
+      btn = el('button', 'ui-choice');
+    lab.append(el('span', '', label));
+    btn.type = 'button';
+    // For screen readers: the name of the field, its value, and while the list is open the entry the arrow keys have reached
+    btn.setAttribute('role', 'combobox');
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-labelledby', UI.name(lab, 'label'));
+    wrap.append(lab, btn);
+    UI.hint(wrap, btn, hint);
+    parent.append(wrap);
+    let opts = options,
+      cur = value,
+      disabled = false,
+      list = null,
+      hi = 0;
+    const render = () => {
+      let o = opts.find(x => x.value === cur);
+      if (!o && opts.length) {
+        o = opts[0];
+        cur = o.value;
+      }
+      btn.textContent = o ? o.label : '-';
+      btn.disabled = disabled;
+      wrap.classList.toggle('off', disabled);
+    };
+    const close = () => {
+      if (!list) return;
+      list.remove();
+      list = null;
+      UI.closeOpen = null;
+      btn.setAttribute('aria-expanded', 'false');
+      btn.removeAttribute('aria-controls');
+      btn.removeAttribute('aria-activedescendant');
+    };
+    const mark = () => {
+      [...list.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
+      const c = list.children[hi];
+      if (!c) return;
+      c.scrollIntoView({ block: 'nearest' });
+      btn.setAttribute('aria-activedescendant', c.id);
+    };
+    const select = v => {
+      close();
+      if (v !== cur) {
+        cur = v;
+        render();
+        if (onChange) onChange(v);
+      }
+    };
+    const open = () => {
+      if (disabled || !opts.length) return;
+      if (UI.closeOpen) UI.closeOpen();
+      list = el('div', 'ui-list');
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-labelledby', lab.id);
+      btn.setAttribute('aria-controls', UI.name(list, 'list'));
+      hi = Math.max(
+        0,
+        opts.findIndex(o => o.value === cur),
+      );
+      opts.forEach((o, i) => {
+        const it = el('div', 'ui-item' + (o.value === cur ? ' sel' : ''), o.label);
+        it.setAttribute('role', 'option');
+        it.setAttribute('aria-selected', String(o.value === cur));
+        UI.name(it, 'option');
+        it.addEventListener('mousedown', e => {
+          e.preventDefault();
+          if (e.button !== 0) return;
+          select(o.value);
+        });
+        it.addEventListener('mousemove', () => {
+          if (hi !== i) {
+            hi = i;
+            mark();
+          }
+        });
+        list.append(it);
+      });
+      document.body.append(list);
+      const r = btn.getBoundingClientRect(),
+        below = window.innerHeight - r.bottom - 8,
+        above = r.top - 8;
+      list.style.minWidth = r.width + 'px';
+      list.style.left = r.left + 'px';
+      if (below >= 160 || below >= above) {
+        list.style.top = r.bottom + 2 + 'px';
+        list.style.maxHeight = below + 'px';
+      } else {
+        list.style.bottom = window.innerHeight - r.top + 2 + 'px';
+        list.style.maxHeight = above + 'px';
+      }
+      UI.closeOpen = close;
+      btn.setAttribute('aria-expanded', 'true');
+      mark();
+    };
+    btn.addEventListener('click', () => (list ? close() : open()));
+    btn.addEventListener('blur', () => close());
+    // Space acts when it is pressed. Some browsers would send a click as well when it is released
+    btn.addEventListener('keyup', e => {
+      if (e.key === ' ') e.preventDefault();
+    });
+    btn.addEventListener('keydown', e => {
+      if (!list) {
+        if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+          e.preventDefault();
+          open();
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        hi = Math.min(opts.length - 1, hi + 1);
+        mark();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        hi = Math.max(0, hi - 1);
+        mark();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        hi = 0;
+        mark();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        hi = opts.length - 1;
+        mark();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        select(opts[hi].value);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      } // otherwise the menu would go back a page as well
+      else if (e.key === 'Tab') close();
+    });
+    render();
+    return {
+      get: () => cur,
+      set(v) {
+        cur = v;
+        render();
+      },
+      setOptions(o, v) {
+        opts = o;
+        if (v !== undefined) cur = v;
+        render();
+      },
+      setDisabled(d) {
+        disabled = d;
+        if (d) close();
+        render();
+      },
+      show(s) {
+        wrap.classList.toggle('hidden', !s);
+      },
+    };
+  },
+  /* exact: [from, to], a measured value in this range is kept as it is, although the slider cannot show it exactly
+     Value given                               get() and label
+     within the slider, fits the steps         the value
+     between two steps or beyond the ends      with exact and in its range the value, otherwise the nearest the slider can show
+     not a number                              where the slider stands */
+  slider(parent, { label, hint, min, max, step, value, exact, format, onChange }) {
+    const wrap = el('div', 'ui-field'),
+      lab = el('div', 'ui-label'),
+      name = el('span', '', label),
+      val = el('span', 'val'),
+      inp = el('input', 'ui-slider');
+    lab.append(name, val);
+    inp.type = 'range';
+    inp.min = min;
+    inp.max = max;
+    inp.step = step;
+    inp.value = value;
+    inp.setAttribute('aria-labelledby', UI.name(name, 'label'));
+    wrap.append(lab, inp);
+    UI.hint(wrap, inp, hint);
+    parent.append(wrap);
+    let cur;
+    const take = v => {
+      cur = exact && v > exact[0] && v < exact[1] ? v : Number(inp.value);
+      val.textContent = format ? format(cur) : String(cur);
+      inp.setAttribute('aria-valuetext', val.textContent);
+    };
+    inp.addEventListener('input', () => {
+      take();
+      if (onChange) onChange(cur);
+    });
+    take(value);
+    return {
+      get: () => cur,
+      set(v) {
+        inp.value = v;
+        take(v);
+      },
+      setDisabled(d) {
+        inp.disabled = d;
+        wrap.classList.toggle('off', d);
+      },
+      show(s) {
+        wrap.classList.toggle('hidden', !s);
+      },
+    };
+  },
+  button(parent, { label, onClick, primary }) {
+    const b = el('button', 'ui-btn' + (primary ? ' primary' : ''), label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    parent.append(b);
+    return b;
+  },
+  // Vertical list of large buttons, works with the arrow keys
+  menuList(parent, items) {
+    const all = items.map(({ label, onClick }) => {
+      const b = el('button', 'ui-menu', label);
+      b.type = 'button';
+      b.addEventListener('click', onClick);
+      parent.append(b);
+      return b;
+    });
+    UI.arrows(parent, all, { ArrowDown: 1, ArrowUp: -1 });
+    return {
+      focus() {
+        all[0].focus();
+      },
+    };
+  },
+  // Tabs, returns the content area for each id
+  tabs(parent, items) {
+    const bar = el('div', 'ui-tabs'),
+      bodies = {},
+      heads = items.map(({ title }) => {
+        const b = el('button', 'ui-tab', title);
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        bar.append(b);
+        return b;
+      });
+    bar.setAttribute('role', 'tablist');
+    parent.append(bar);
+    const open = n =>
+      heads.forEach((b, i) => {
+        const on = i === n;
+        b.classList.toggle('sel', on);
+        b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
+        bodies[items[i].id].classList.toggle('hidden', !on);
+      });
+    items.forEach(({ id }, i) => {
+      const body = (bodies[id] = el('div', 'grid tab-body'));
+      body.setAttribute('role', 'tabpanel');
+      body.setAttribute('aria-labelledby', UI.name(heads[i], 'tab'));
+      heads[i].setAttribute('aria-controls', UI.name(body, 'tabpanel'));
+      parent.append(body);
+      heads[i].addEventListener('click', () => open(i));
+    });
+    UI.arrows(bar, heads, { ArrowRight: 1, ArrowLeft: -1 }, open);
+    open(0);
+    return bodies;
+  },
+  // Group of cards of which one is chosen. Tab reaches the chosen one, the arrow keys choose another
+  cards(parent, items) {
+    const all = [],
+      cards = items.map(item => UI.card(parent, item, all));
+    UI.arrows(parent, all, { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }, n => items[n].onClick());
+    return cards;
+  },
+  // onOpen: double click
+  card(parent, { title, desc, draw, onClick, onOpen }, group) {
+    const b = el('button', 'ui-card'),
+      [w, h] = CARD_ART.size,
+      art = layer(w, h),
+      txt = el('div', 'x');
+    draw(art);
+    if (onOpen) b.addEventListener('dblclick', onOpen);
+    b.type = 'button';
+    txt.append(el('div', 't', title), el('div', 'd', desc));
+    b.append(art.canvas, txt);
+    b.addEventListener('click', onClick);
+    parent.append(b);
+    group.push(b);
+    return {
+      select(s) {
+        b.tabIndex = s ? 0 : -1;
+        b.classList.toggle('sel', s);
+        b.setAttribute('aria-pressed', String(s));
+      },
+    };
+  },
+  // Picture in a field, draw(canvas) draws it
+  picture(parent, { label, draw }) {
+    const wrap = el('div', 'ui-field'),
+      cv = el('canvas', 'p-canvas');
+    cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', label);
+    wrap.append(el('div', 'ui-label', label), cv);
+    parent.append(wrap);
+    return {
+      redraw() {
+        draw(cv);
+      },
+    };
+  },
+};
+document.addEventListener('mousedown', e => {
+  if (UI.closeOpen && !e.target.closest('.ui-list') && !e.target.closest('.ui-choice')) UI.closeOpen();
+});
