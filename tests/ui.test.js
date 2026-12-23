@@ -99,6 +99,15 @@ check(
   filesBelow('css').flatMap(file => places(file, read(file), /@import|url\(['"]?(?:https?:)?\/\//g)),
 );
 
+// The browser enforces it as well
+const POLICY = read(PAGE).match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
+check(
+  'Not found: gap in the policy against sending',
+  ["default-src 'none'", "script-src 'self'", "connect-src 'none'", "form-action 'none'"].filter(
+    rule => !POLICY.split('; ').includes(rule),
+  ),
+);
+
 // Counter-check: the rules find the forbidden forms
 const TRAPS = [
   ["const s = el('select', 'x');", 'native select list or text field'],

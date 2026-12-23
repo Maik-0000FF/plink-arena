@@ -168,7 +168,7 @@ Built a working one? I would love to see it, and to link your design with build 
 
 ## Privacy
 
-The camera image is processed on your device only. It is never stored and never sent anywhere. The game saves no files, collects no usage data and makes no network requests. Settings and best scores are kept in the storage of your browser and stay there. The full privacy notice is on the page **About** in the game.
+The camera image is processed on your device only. It is never stored and never sent anywhere. The game saves no files, collects no usage data and makes no network requests. A security policy in the page makes the browser refuse to send anything. Settings and best scores are kept in the storage of your browser and stay there. The full privacy notice is on the page **About** in the game.
 
 ## Safety
 

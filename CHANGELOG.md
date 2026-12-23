@@ -9,6 +9,17 @@ All notable changes to Plink Arena are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A security policy in the page: the browser refuses to send anything
+- Preview picture and description for shared links
+
+### Changed
+
+- Settings and best scores are stored under names of their own, because pages of the same address share one storage. Existing values are taken over
+
 ## [0.1.0] - 2026-12-23
 
 First version.

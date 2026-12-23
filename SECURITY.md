@@ -21,5 +21,5 @@ The game works on a live camera image. These are its promises, and breaking one 
 
 - The camera image never leaves the page. It is not stored and not sent.
 - The camera is on only during a game, including its pause, and during the camera setup. In the menu and on the result page it is off.
-- The game makes no network requests of its own and loads nothing from other places.
+- The game makes no network requests of its own and loads nothing from other places. The Content Security Policy in `index.html` makes the browser enforce this.
 - Only settings and best scores are kept, in the storage of your browser.

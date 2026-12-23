@@ -7,10 +7,31 @@
    ====================================================================== */
 const GAME_NAME = 'Plink Arena';
 const LANGS = { de: 'Deutsch', en: 'English' };
+// Pages of the same address share one storage, so all keys of the game begin with this
+const STORE_PREFIX = 'plink_';
+/* Values from before there was the prefix are copied once. The old ones stay, they may belong to another page
+   Stored                                      What follows
+   nothing                                     only the mark that it is done
+   keys of the game without the prefix         copied, unless there is a newer value
+   keys of other pages                         untouched
+   storage blocked                             nothing */
+const OLD_KEYS = /^(?:lang|settings|sight|smoothing|led|led_power|comic_words|(?:best|count|setup|ton)_.+)$/;
+function adoptOldKeys() {
+  try {
+    if (localStorage.getItem(STORE_PREFIX + 'adopted') !== null) return;
+    for (const key of Object.keys(localStorage))
+      if (OLD_KEYS.test(key) && localStorage.getItem(STORE_PREFIX + key) === null)
+        localStorage.setItem(STORE_PREFIX + key, localStorage.getItem(key));
+    localStorage.setItem(STORE_PREFIX + 'adopted', '1');
+  } catch {
+    /* storage blocked: there is nothing to copy */
+  }
+}
+adoptOldKeys();
 function store(key, value) {
   try {
-    if (value === undefined) return localStorage.getItem(key);
-    localStorage.setItem(key, value);
+    if (value === undefined) return localStorage.getItem(STORE_PREFIX + key);
+    localStorage.setItem(STORE_PREFIX + key, value);
   } catch {
     /* storage blocked: the default applies */
   }
@@ -53,6 +74,7 @@ const EN = {
   'Zielstachel': 'Post',
   'Ringkorn': 'Ring front sight',
   'Mil-Dot': 'Mil-dot',
+  'Webcam-Schießbude im Browser': 'webcam shooting gallery in your browser',
   'Geschicklichkeitsspiel im Browser: Die Webcam zielt, die Maustaste löst aus. Ohne Installation, das Kamerabild bleibt auf dem Gerät.':
     'A game of skill in the browser: the webcam aims, the mouse button fires. No installation, the camera image stays on the device.',
   'Datenschutz': 'Privacy',

@@ -10,7 +10,8 @@ document.documentElement.lang = LANG;
 document.querySelector('meta[name="description"]').content = T(
   'Geschicklichkeitsspiel im Browser: Die Webcam zielt, die Maustaste löst aus. Ohne Installation, das Kamerabild bleibt auf dem Gerät.',
 );
-document.title = document.getElementById('gameName').textContent = GAME_NAME;
+document.title = GAME_NAME + ': ' + T('Webcam-Schießbude im Browser');
+document.getElementById('gameName').textContent = GAME_NAME;
 resize();
 buildBackdrop();
 buildMenu();

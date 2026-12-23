@@ -106,7 +106,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global GAME_VERSION, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
+/* global GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable, offerSetup:writable */
@@ -427,10 +427,39 @@ check(
   }),
 );
 check(
+  'Storage: old values are copied once, those of other pages stay out',
+  inGame(() => {
+    const real = localStorage,
+      kept = { lang: 'en', best_bude_60_mittel: '40', plink_best_bude_60_mittel: '50', theme: 'light', setup_done: '1' };
+    // Keys are properties of the storage, as in the browser
+    localStorage = Object.create({
+      getItem(k) {
+        return Object.hasOwn(this, k) ? this[k] : null;
+      },
+      setItem(k, v) {
+        this[k] = String(v);
+      },
+    });
+    Object.assign(localStorage, kept);
+    adoptOldKeys();
+    localStorage.lang = 'de';
+    adoptOldKeys();
+    const now = { ...localStorage };
+    localStorage = real;
+    return (
+      now.plink_lang === 'en' &&
+      now.plink_best_bude_60_mittel === '50' &&
+      now.plink_setup_done === '1' &&
+      !('plink_theme' in now) &&
+      now.theme === 'light'
+    );
+  }),
+);
+check(
   'Stored values: only real choices are taken, a distortion only when it is possible',
   inGame(() => {
     const found = ['0.02', '5', 'abc', null].map(v => {
-      if (v === null) localStorage.setItem('setup_k1', '');
+      if (v === null) localStorage.setItem(STORE_PREFIX + 'setup_k1', '');
       else store('setup_k1', v);
       return storedDistortion();
     });
