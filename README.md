@@ -16,6 +16,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 **A quick game of skill for in between** - hold a webcam in your hand, point it at the screen and fire with the mouse button.
 
+**[Play it in the browser](https://maik-0000ff.github.io/plink-arena/)**
+
 The game shows a small white mark in each corner of the playing field. From the way these marks appear in the camera image it works out where the camera is pointing, and puts the crosshair there. The library behind it is [camera-pointer](https://github.com/Maik-0000FF/camera-pointer). No special hardware, no installation, no account: it is a web page that runs entirely on your own computer.
 
 **Features:**
@@ -80,7 +82,7 @@ The game shows a small white mark in each corner of the playing field. From the 
 
 **How to start:**
 
-1. Open `index.html` in the browser.
+1. Open the [game page](https://maik-0000ff.github.io/plink-arena/), or download the repository and open `index.html` in the browser.
 2. Choose **Play**, pick a game and press **Start**.
 
    ![Choosing a game](docs/assets/pages/games.webp)
