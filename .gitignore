@@ -35,6 +35,10 @@ secrets.*
 *.dump
 *.bundle
 
+# Backup copies left by editors and merges
+*.bak
+*.orig
+
 # Editors and systems
 .idea/
 .vscode/
