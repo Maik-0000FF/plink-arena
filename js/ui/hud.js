@@ -21,10 +21,10 @@ function hudSection(title) {
   return s;
 }
 // Returns the element, fillKeys changes what it lists
-function keyList(list) {
+function keyList(list, parent = hudSection('Steuerung')) {
   const keys = el('div', 'keys');
   fillKeys(keys, list);
-  hudSection('Steuerung').append(keys);
+  parent.append(keys);
   return keys;
 }
 function fillKeys(keys, list) {

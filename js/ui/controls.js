@@ -282,6 +282,27 @@ const UI = {
     parent.append(b);
     return b;
   },
+  // Text that changes without moving what follows: takes the room of the longest one. Returns show(text), '' for none of them
+  steady(parent, cls, texts) {
+    const wrap = el('div', 'ui-steady ' + cls),
+      all = texts.map(text => el('span', '', text));
+    wrap.append(...all);
+    parent.append(wrap);
+    const show = text => all.forEach((e, i) => e.classList.toggle('shown', texts[i] === text));
+    show('');
+    return show;
+  },
+  // Heading that shows and hides what belongs to it, closed at first. Returns the element for the content
+  fold(parent, label) {
+    const b = el('button', 'ui-fold', label),
+      body = el('div', 'hidden');
+    b.type = 'button';
+    b.setAttribute('aria-expanded', 'false');
+    b.setAttribute('aria-controls', UI.name(body, 'fold'));
+    b.addEventListener('click', () => b.setAttribute('aria-expanded', String(!body.classList.toggle('hidden'))));
+    parent.append(b, body);
+    return body;
+  },
   // Vertical list of large buttons, works with the arrow keys
   menuList(parent, items) {
     const all = items.map(({ label, onClick }) => {

@@ -20,6 +20,9 @@ function markHelp() {
 }
 const SLOW_HELP = 'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder';
 const AIM_HELP = 'Trage unter Einstellungen die Bildschirmdiagonale ein und nutze „Linse einmessen“';
+const ALL_GOOD = 'Alles bereit';
+// All hints the setup can show
+const SETUP_HELP = [...Object.values(MARK_HELP), SLOW_HELP, AIM_HELP, ALL_GOOD];
 const CAM_ERRORS = {
   NotAllowedError: 'Der Zugriff auf die Kamera wurde blockiert. Erlaube ihn in den Browser-Berechtigungen und versuche es erneut.',
   NotFoundError: 'Es wurde keine Kamera gefunden. Prüfe, ob sie angeschlossen ist.',
@@ -107,8 +110,13 @@ function stopWaiting() {
 }
 // Smallest radius of a curved screen in mm: half its diagonal is at most the share SETUP.bend of it.
 // camera-pointer refuses anything below, but does not tell its limit. A test compares both
-function smallestRadius() {
-  return (M.screen.get() * SETUP.inch) / 2 / SETUP.bend;
+function smallestRadius(inch = M.screen.get()) {
+  return (inch * SETUP.inch) / 2 / SETUP.bend;
+}
+// Size and curve of the screen as the library wants them. curve: null to estimate it, 0 for flat, otherwise the radius in mm
+function screenValues() {
+  const form = M.form.get();
+  return { inch: M.screen.get(), curve: form === 'auto' ? null : form === 'flach' ? 0 : Math.max(M.radius.get(), smallestRadius()) };
 }
 // Distortion of the lens from the last calibration, 0 when it is missing or not possible
 function storedDistortion() {
@@ -118,6 +126,7 @@ function storedDistortion() {
 const CAM = {
   pointer: null, // exists only while the camera is on
   center: null, // center set with C, kept until the page is reloaded
+  screen: null, // values of the screen the camera works with
   starting: null, // the start under way, an object of its own for each
   state: 'none',
   aim: null, // aim in pixels from the center, roll in degrees and place of the camera in mm
@@ -133,18 +142,18 @@ const CAM = {
     if (this.pointer) return true;
     let lost = false;
     this.reset();
-    const form = M.form.get(),
-      p = CameraPointer.createPointer({
-        canvas: cv,
-        smoothing: M.smoothing.get(),
-        screen: { inch: M.screen.get(), curve: form === 'auto' ? null : form === 'flach' ? 0 : Math.max(M.radius.get(), smallestRadius()) },
-        camera: {
-          fov: M.hfov.get(),
-          k1: storedDistortion(),
-          exposure: M.exposure.get() === 'fest' ? 'fixed' : 'auto',
-          center: this.center || undefined,
-        },
-      });
+    this.screen = screenValues();
+    const p = CameraPointer.createPointer({
+      canvas: cv,
+      smoothing: M.smoothing.get(),
+      screen: this.screen,
+      camera: {
+        fov: M.hfov.get(),
+        k1: storedDistortion(),
+        exposure: M.exposure.get() === 'fest' ? 'fixed' : 'auto',
+        center: this.center || undefined,
+      },
+    });
     this.pointer = p;
     p.on('state', state => (this.state = MARK_STATES[state] ? state : 'none'));
     p.on('check', takeMeasure);
@@ -290,12 +299,24 @@ function cameraLost() {
   if (!running) waitForCamera(() => withCamera(() => startCamTest(setupFirst)));
   else if (!paused) waitForCamera(() => setPaused(false));
 }
+/* The library takes the values of the screen only at the start of the camera
+   Values of the screen      What follows
+   as at the start           action at once
+   changed since then        camera starts again, then action. Without a camera the menu says why */
+function withScreen(action) {
+  const now = screenValues(),
+    { screen } = CAM;
+  if (screen && screen.inch === now.inch && screen.curve === now.curve) return action();
+  CAM.stop();
+  withCamera(action);
+}
 // Back to the menu, by default to the page shown last
 function showMenu(page = menuPage) {
   G.look = null;
   delete document.body.dataset.panel;
   delete document.body.dataset.look;
   CAM.stop();
+  closeLens();
   AUDIO.stopLoop();
   G.running = G.paused = G.camTest = G.setupFirst = false;
   G.finale = null;
@@ -343,8 +364,12 @@ function setupSection(first) {
     s.append(el('div', 'p-note', T('Vor dem ersten Spiel, in vier Schritten:')), steps);
   }
   for (const [key, label] of SETUP_ROWS) hudRow(s, key, label);
-  HUD.setHelp = el('div', 'p-note');
-  s.append(HUD.setHelp);
+  // The hint keeps its room, otherwise everything below would jump
+  HUD.setHelp = UI.steady(
+    s,
+    'p-note',
+    SETUP_HELP.map(text => T(text)),
+  );
   UI.button(s, { label: T(first ? 'Weiter zum Spiel' : 'Fertig'), primary: true, onClick: finishSetup }).classList.add('p-pause');
 }
 // The grade is not told by its color alone
@@ -356,7 +381,7 @@ function updateSetupRows() {
     put(key, (grade ? GRADE_SIGN[grade] + ' ' : '') + text);
     if (HUD[key]) HUD[key].style.color = grade ? THEME.measure[grade] : '';
   }
-  put('setHelp', open ? T(open[3]) : checks.every(c => c[1] === 'good') ? T('Alles bereit') : '');
+  if (HUD.setHelp) HUD.setHelp(open ? T(open[3]) : checks.every(c => c[1] === 'good') ? T(ALL_GOOD) : '');
 }
 // The setup counts as done. When it came before the first game, the game begins now
 function finishSetup() {
@@ -367,8 +392,8 @@ function finishSetup() {
     G.camTest = false;
     // The camera stays on for the game: no dots and no measurement in it
     CAM.pointer.check(false);
-    CAM.pointer.cancelCalibration();
-    beginRun();
+    closeLens();
+    withScreen(beginRun);
   } else showMenu();
 }
 function startCamTest(first = false) {
@@ -377,6 +402,7 @@ function startCamTest(first = false) {
   G.setupFirst = first;
   G.testSight = FIRST_SIGHT;
   G.testPage = 'mess';
+  closeLens();
   resetMeasure();
   G.fx = [];
   G.testHits = [];
@@ -386,32 +412,36 @@ function startCamTest(first = false) {
   clearPanel();
   setInFront(true);
   setupSection(first);
-  const s = hudSection('Kamera einrichten');
   HUD.preview = el('canvas', 'p-canvas');
-  s.append(HUD.preview);
+  hudSection('Kamerabild').append(HUD.preview);
   sizePanelCanvas(HUD.preview, CAMERA.aspect);
-  cameraRows(s);
-  s.append(
-    el('div', 'p-note', T('Das Fadenkreuz zeigt, wohin die Kamera gerichtet ist. Mindestens zwei Eckmarken müssen im Kamerabild sein.')),
-  );
-  smoothingSlider(hudSection('Fadenkreuz'), v => {
-    M.smoothing.set(v);
-    CAM.pointer.smoothing = v;
-  });
-  const g = hudSection('Genauigkeit');
+  const g = hudSection('Genauigkeit'),
+    row = el('div', 'btnrow');
   measureRows(g);
+  g.append(row);
   for (const [label, run] of [
-    ['Linse einmessen', startLens],
+    ['Linse einmessen', openLens],
     ['Verzögerung messen', startDelay],
   ])
-    UI.button(g, {
+    UI.button(row, {
       label: T(label),
       onClick: () => {
         showTestPage('mess');
         run();
       },
-    }).classList.add('p-pause');
-  HUD.testKeys = keyList(testKeys());
+    });
+  // Rarely needed, so it does not take room from the rest. Before the first game the steps need the room of the keys
+  if (!first) HUD.testKeys = keyList(testKeys());
+  const more = UI.fold(hudSection(), T('Details'));
+  if (first) HUD.testKeys = keyList(testKeys(), more);
+  smoothingSlider(more, v => {
+    M.smoothing.set(v);
+    CAM.pointer.smoothing = v;
+  });
+  cameraRows(more);
+  more.append(
+    el('div', 'p-note', T('Das Fadenkreuz zeigt, wohin die Kamera gerichtet ist. Mindestens zwei Eckmarken müssen im Kamerabild sein.')),
+  );
 }
 /* Keys of the camera setup. The test pattern shows its own cross, and trial shots would cover its dots
    Key                                     Test pattern    Target
@@ -433,6 +463,7 @@ function testKeys() {
 // page: 'mess' for the test pattern, 'scheibe' for the target
 function showTestPage(page) {
   G.testPage = page;
+  if (page !== 'mess' && CHECK.lens) leaveLens();
   if (HUD.testKeys) fillKeys(HUD.testKeys, testKeys());
 }
 function trialShot() {
@@ -441,8 +472,10 @@ function trialShot() {
 function pressTestKey(code) {
   if (code === 'KeyC') centerCamera();
   else if (code === 'KeyT') showTestPage(measureActive() ? 'scheibe' : 'mess');
-  else if (code === 'Escape') showMenu();
-  else if (measureActive()) return;
+  else if (code === 'Escape') {
+    if (CHECK.lens) leaveLens();
+    else showMenu();
+  } else if (measureActive()) return;
   else if (code === 'KeyL') nextLight();
   else if (code === 'Digit1' || code === 'Digit2') changeLight(code === 'Digit2' ? 1 : -1);
   else if (code === 'KeyX') G.testHits = [];
@@ -515,7 +548,8 @@ function drawPreview() {
   // The camera image is dimmed, otherwise the marks in it would count as marks themselves
   const outlines = CAM.visible() ? CAM.pointer.outlines : null;
   c.lineWidth = 2 * panelRatio();
-  c.strokeStyle = C.aim;
+  // Only drawn while everything is fine
+  c.strokeStyle = THEME.measure.good;
   for (const [corner, across, down] of outlines || []) {
     c.beginPath();
     for (const p of [across, corner, down]) c.lineTo(p.x * w, p.y * h);

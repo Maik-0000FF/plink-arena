@@ -27,7 +27,7 @@ Green with ✓ means good, yellow with ! means usable, red with ✗ means that s
 
 The page opens by itself before your first game. Later you find it as **Set up camera** in the main menu.
 
-1. **Point the camera at the screen** until all four white corner marks are in the camera image. The small camera picture in the sidebar shows what the camera sees, with the detected marks drawn in.
+1. **Point the camera at the screen** until all four white corner marks are in the camera image. The small camera picture in the sidebar shows what the camera sees, with the detected marks drawn in green.
 2. **Move the camera.** The thin cross follows it. You do not need to hit anything.
 3. **If the cross is not where you are aiming,** aim at the dot in the center and press **C**. This tells the game which direction counts as straight ahead, which matters when the camera sits at an angle on a controller. It is kept until you reload the page.
 4. **When the items are green or yellow,** press **Continue to the game** or **Done**.
@@ -47,7 +47,7 @@ The millimeters are only right if the **screen diagonal** under **Settings** mat
 
 ## Getting it accurate
 
-- **Calibrate lens:** every camera sees a different angle, and the game needs to know it. Press the button, aim at the center and follow the instructions: move the whole camera to the left, right, up and down, and hold still for a moment in between. Turning it on the spot is not enough. On a curved monitor this also measures the curve radius. At the end the game shows the distance it has calculated. Check it with a tape measure, from the lens to the center of the screen.
+- **Calibrate lens:** every camera sees a different angle, and the game needs to know it. Press the button, set the size and shape of your screen and press **Start**. Then move the whole camera to the left, right, up and down, keep aiming at the center and hold still for a moment in between. Turning it on the spot is not enough. The page checks off the directions that are done. On a curved monitor this also measures the curve radius. At the end the game shows the distance it has calculated. Check it with a tape measure, from the lens to the center of the screen.
 - **Measure latency:** the center dot goes dark four times, and the game measures how long it takes until the camera reports it.
 - **Screen shape:** if you know the radius of your curved monitor, choose "Curved" and enter it. The setting "Automatic" estimates the curve from the camera image, and **Calibrate lens** measures it.
 - **Exposure:** fast movements stay sharp only with a short exposure time. In Chromium based browsers the game sets it, if the camera supports it. In other browsers you can set a fixed time of about 8 ms in the settings of the camera and choose "Fixed" under **Settings**. If that is not possible and the crosshair disappears during fast movements, turn on **Brighten dark scenes**: a dark screen makes the camera expose longer. The colors become paler, so it is off by default. [Finding the right exposure time](EXPOSURE.md) has the measurements and the steps for your own camera.

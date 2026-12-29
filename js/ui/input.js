@@ -33,7 +33,8 @@ window.addEventListener('keydown', e => {
   // Shortcuts of the browser such as Ctrl+C
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (G.camTest) {
-    pressTestKey(e.code);
+    // An open list handles its keys itself
+    if (!UI.closeOpen && !e.defaultPrevented) pressTestKey(e.code);
     return;
   }
   // In the menu Esc leads back one level, open select lists handle it themselves

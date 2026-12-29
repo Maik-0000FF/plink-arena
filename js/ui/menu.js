@@ -204,11 +204,7 @@ function buildSettings() {
       ['steuerung', 'Steuerung'],
     ].map(([id, t]) => ({ id, title: T(t) })),
   );
-  const note = (p, text) => p.append(el('p', 'note', T(text))),
-    saved = (key, ok, fallback) => {
-      const v = store(key);
-      return ok(v) ? v : fallback;
-    };
+  const note = (p, text) => p.append(el('p', 'note', T(text)));
   // Game
   const g = tabs.spiel;
   M.lang = UI.choice(g, {
@@ -314,44 +310,15 @@ function buildSettings() {
   M.ledPower.setDisabled(M.led.get() === 'aus');
   M.sightView = UI.picture(a, { label: T('Vorschau des Fadenkreuzes'), draw: c => previewSight(c, M.sight.get()) });
   // Camera and screen
-  const c = tabs.kamera,
-    setup = (key, label, min, max, step, value, unit, { hint, exact, after } = {}) => {
-      const s = store('setup_' + key);
-      M[key] = UI.slider(c, {
-        label: T(label),
-        hint: hint && T(hint),
-        min,
-        max,
-        step,
-        exact,
-        value: s === null ? value : Number(s),
-        format: v => fmt(v, step < 1 ? 1 : 0) + (unit === '°' ? '' : ' ') + unit,
-        onChange: v => {
-          store('setup_' + key, v);
-          // The measured distortion fits only the values it was measured with
-          store('setup_k1', 0);
-          if (after) after();
-        },
-      });
-    };
-  setup('screen', 'Bildschirmdiagonale', 10, 100, 0.5, SETUP.screenInch, T('Zoll'), { after: fitRadius });
-  M.form = UI.choice(c, {
-    label: T('Bildschirmform'),
-    options: options(SCREEN_FORMS),
-    value: saved('setup_form', known(SCREEN_FORMS), 'auto'),
-    onChange: v => {
-      store('setup_form', v);
-      store('setup_k1', 0); // as for the other values
-      M.radius.show(v === 'gebogen');
-    },
+  const c = tabs.kamera;
+  Object.assign(M, screenFields(c));
+  M.hfov = setupSlider(c, 'hfov', {
+    label: 'Bildwinkel der Kamera (waagerecht)',
+    range: [36, 110, 0.1],
+    value: SETUP.hfov,
+    unit: '°',
+    exact: CameraPointer.LENS.fov,
   });
-  setup('radius', 'Biegeradius (z. B. 1500R)', ...SETUP.radiusSlider, SETUP.radius, 'mm', {
-    hint: 'Steht im Datenblatt des Bildschirms. Je kleiner die Zahl, desto stärker ist er gebogen.',
-    exact: SETUP.radiusRange,
-  });
-  fitRadius();
-  M.radius.show(M.form.get() === 'gebogen');
-  setup('hfov', 'Bildwinkel der Kamera (waagerecht)', 36, 110, 0.1, SETUP.hfov, '°', { exact: CameraPointer.LENS.fov });
   note(c, 'Der Bildwinkel lässt sich unter „Kamera einrichten“ mit „Linse einmessen“ messen.');
   M.exposure = UI.choice(c, {
     label: T('Belichtung der Kamera'),
@@ -398,18 +365,89 @@ function buildSettings() {
   // Controls
   controlsList(tabs.steuerung);
 }
+// Remembered value, the fallback when there is none that fits
+function saved(key, ok, fallback) {
+  const v = store(key);
+  return ok(v) ? v : fallback;
+}
+// Slider for a value of camera or screen, remembered under its key. after: what follows a change
+function setupSlider(parent, key, { label, hint, range, value, unit, exact, after = () => {} }) {
+  const [min, max, step] = range,
+    s = store('setup_' + key);
+  return UI.slider(parent, {
+    label: T(label),
+    hint: hint && T(hint),
+    min,
+    max,
+    step,
+    exact,
+    value: s === null ? value : Number(s),
+    format: v => fmt(v, step < 1 ? 1 : 0) + (unit === '°' ? '' : ' ') + unit,
+    onChange: v => {
+      store('setup_' + key, v);
+      // The measured distortion fits only the values it was measured with
+      store('setup_k1', 0);
+      after();
+    },
+  });
+}
+// Size and shape of the screen, in the settings and before the lens calibration. changed: called after each change
+function screenFields(parent, changed = () => {}) {
+  const fields = {};
+  fields.screen = setupSlider(parent, 'screen', {
+    label: 'Bildschirmdiagonale',
+    range: [10, 100, 0.5],
+    value: SETUP.screenInch,
+    unit: T('Zoll'),
+    after() {
+      fitRadius(fields);
+      changed();
+    },
+  });
+  fields.form = UI.choice(parent, {
+    label: T('Bildschirmform'),
+    options: options(SCREEN_FORMS),
+    value: saved('setup_form', known(SCREEN_FORMS), 'auto'),
+    onChange: v => {
+      store('setup_form', v);
+      store('setup_k1', 0); // as for the other values
+      fields.radius.show(v === 'gebogen');
+      changed();
+    },
+  });
+  fields.radius = setupSlider(parent, 'radius', {
+    label: 'Biegeradius (z. B. 1500R)',
+    hint: 'Steht im Datenblatt des Bildschirms. Je kleiner die Zahl, desto stärker ist er gebogen.',
+    range: SETUP.radiusSlider,
+    value: SETUP.radius,
+    unit: 'mm',
+    exact: SETUP.radiusRange,
+    after: changed,
+  });
+  fitRadius(fields);
+  fields.radius.show(fields.form.get() === 'gebogen');
+  return fields;
+}
+// Show in one set of these controls what the other one holds
+function copyScreen(from, to) {
+  to.screen.set(from.screen.get());
+  to.form.set(from.form.get());
+  fitRadius(to);
+  to.radius.set(from.radius.get());
+  to.radius.show(from.form.get() === 'gebogen');
+}
 /* The slider of the radius offers only what the screen can have. The radius that was entered stays stored,
    so it comes back when the diagonal is only moved past a large value
    Radius entered                     Shown and used
    possible for the diagonal          as entered, also a measured one beyond the slider
    too small for the diagonal         the smallest one the slider offers */
-function fitRadius() {
+function fitRadius(fields = M) {
   const [min, , step] = SETUP.radiusSlider,
-    least = smallestRadius(),
+    least = smallestRadius(fields.screen.get()),
     from = Math.max(min, Math.ceil(least / step) * step),
     entered = Number(store('setup_radius')) || SETUP.radius;
-  M.radius.setMin(from);
-  M.radius.set(entered < least ? from : entered);
+  fields.radius.setMin(from);
+  fields.radius.set(entered < least ? from : entered);
 }
 // Take over the measured curve of the screen: radius in mm, 0 for flat
 function setScreenCurve(curve) {

@@ -729,6 +729,93 @@ h2 {
     position: static;
   }
 }
+/* Instructions on the test pattern, between its rows of dots */
+.guide {
+  zoom: var(--ui);
+  position: absolute;
+  left: 50%;
+  top: 23%;
+  transform: translateX(-50%);
+  width: 540px;
+  max-width: 90%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+}
+.guide .btnrow {
+  margin-top: 10px;
+}
+.guide .ui-btn,
+#panel .btnrow .ui-btn {
+  padding: 6px 16px;
+  font-size: var(--fs-sm);
+}
+#panel .btnrow {
+  gap: 8px;
+  margin-top: 10px;
+}
+.guide-now {
+  font-weight: 600;
+  margin: 4px 0;
+}
+.guide-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+}
+.guide-sides {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  color: var(--muted);
+}
+/* Green once it is done. The side the camera is on stands out */
+.guide-sides > span {
+  border: 1px solid;
+  border-radius: var(--radius);
+  padding: 3px 0;
+  text-align: center;
+}
+.guide-sides > .now {
+  background: var(--panel2);
+  font-weight: 700;
+}
+.guide-sides > .done {
+  color: var(--good);
+}
+/* All texts lie on top of each other, so the room is that of the longest one */
+.ui-steady {
+  display: grid;
+}
+.ui-steady > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.ui-steady > .shown {
+  visibility: visible;
+}
+.ui-fold {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-fold::before {
+  content: '▸ ';
+}
+.ui-fold[aria-expanded='true']::before {
+  content: '▾ ';
+}
+.ui-fold[aria-expanded='true'] {
+  margin-bottom: 6px;
+}
 /* Darkens the background picture. Only on the left in the main menu, everywhere on the other pages, so that all text stays readable */
 .scenic {
   background: var(--shade-strong);
