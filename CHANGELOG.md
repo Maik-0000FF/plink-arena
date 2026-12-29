@@ -36,7 +36,7 @@ All notable changes to Plink Arena are listed here. The format follows
 - Pixel Flight: every bird of a flock starts steeply, before the later ones often turned at once
 - Pixel Invasion: a ship that is flying past stays when a new formation comes, and can still be hit
 - The glow of the crosshairs has the same width on every screen and at every sharpness. Before, it got narrower with a higher pixel density. The same goes for the shadows in the scenes and for the blurred forest, clouds and meadow
-- Ring Target, Texas Star and Free Practice start faster on large screens, the forest behind them is blurred once as a whole. It looks slightly different
+- Ring Target, Texas Star and Free Practice start faster on large screens, the forest behind them is blurred once as a whole. It is sharper now
 - The shadows of the stand of the Texas Star and of the wooden frame grow with the window like the scene itself
 - A miss ends a series of hits, the tone starts at the bottom again
 

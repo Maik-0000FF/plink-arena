@@ -156,7 +156,7 @@ const SOFT = {
   awning: { blur: 24, y: 10 },
   stand: { blur: 13.75, x: 5.75 },
   frame: { blur: 0.0773 },
-  forest: 0.018,
+  forest: 0.008,
   clouds: 7,
   meadow: 10,
   rim: 3,
