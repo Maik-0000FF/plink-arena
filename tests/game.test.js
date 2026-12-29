@@ -92,7 +92,8 @@ const page = vm.createContext({
     },
   },
 });
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// Scripts in a comment are not loaded
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
 // main.js starts the frame loop and builds the menus, the test needs neither
 const scripts = [...html.matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]).filter(file => file !== 'js/main.js');
 for (const file of scripts) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), page, { filename: file });
@@ -106,10 +107,10 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
-   updateMaze, update, loseLife, bestText, supportProblem, startGame:writable, offerSetup:writable */
+   updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
 inGame(() => {
   W = 1600;
   Hh = 900;

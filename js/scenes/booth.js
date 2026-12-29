@@ -244,8 +244,8 @@ function paintWave(c, half, R, colors, origin) {
 }
 // Curtain, awning, sign and counter are in front of the running figures
 function boothFront(k) {
-  const key = 'front|' + CACHE.sceneKey;
-  let e = CACHE.sprites.get(key);
+  const key = 'front|' + CACHE.sceneKey,
+    e = CACHE.sprites.get(key);
   if (e) return e;
   const B = BOOTH,
     half = boothHalf(),

@@ -181,19 +181,19 @@ This is a game for a camera controller. Never use a real weapon, an airgun or an
 
 ## Development
 
-There is no build step. Three checks run without a browser and need only Node.js:
+There is no build step, and the game itself needs no packages. The tests run without a browser and need only [Node.js](https://nodejs.org) 22.18 or later:
 
 ```
-node tests/game.test.js
-node tests/i18n.test.js
-node tests/ui.test.js
+node --run test
 ```
 
-Scripts and stylesheets are formatted with Prettier, using the settings in `.prettierrc`:
+Lint and formatting need two tools. With [pnpm](https://pnpm.io), `pnpm install` gets them once, then one command checks everything, as the CI does:
 
 ```
-prettier --write "js/**/*.js" "!js/vendor/**" "css/*.css" "tests/*.js"
+node --run check
 ```
+
+`node --run format` formats scripts and stylesheets with the settings in `.prettierrc`.
 
 | Path | Purpose |
 |---|---|
