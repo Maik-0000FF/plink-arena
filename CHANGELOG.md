@@ -33,7 +33,7 @@ All notable changes to Plink Arena are listed here. The format follows
 - When the browser refuses fullscreen, the settings say so
 - Pixel Invasion has the same pace on every screen. Before, high waves were slower than meant, most of all on slow screens, so best results are a little harder to beat now. The formation takes at most 60 steps per second
 - Pixel Flight: leaving birds fly the same way on every screen, and the part of a bird that the grass hides cannot be hit any more
-- Pixel Flight: every bird of a flock starts steeply, before the third one often turned at once
+- Pixel Flight: every bird of a flock starts steeply, before the later ones often turned at once
 - Pixel Invasion: a ship that is flying past stays when a new formation comes, and can still be hit
 - A miss ends a series of hits, the tone starts at the bottom again
 
