@@ -67,12 +67,30 @@ The time is given in steps of 0.1 ms, so 80 means 8 ms. In `auto_exposure`, 1 is
 
 Afterwards choose **Camera exposure: Fixed** under **Settings**. The camera may forget the values when it is unplugged or the computer restarts. If the crosshair suddenly gets worse, check them first.
 
+## Autofocus
+
+A camera with autofocus looks for the sharpest picture again when it is moved. Until it has found it, the marks are blurred and the crosshair disappears. You see it in the small camera picture of **Set up camera**: it is sharp while you hold still and gets blurred when you move. Turn the autofocus off and set the focus once for your distance. The game does not change the focus itself.
+
+**Linux:** first the autofocus, then the focus, as two commands. Most cameras refuse the second one while the autofocus is on.
+
+1. `v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=0`
+2. `v4l2-ctl -d /dev/video0 -c focus_absolute=20`
+
+On older systems the first one is called `focus_auto`. `v4l2-ctl -d /dev/video0 --list-ctrls` shows the names, the range and the steps of your camera. With many cameras a small value means far away. Open **Set up camera**, hold the camera at your usual distance and try values until the marks in the small picture are sharp.
+
+**Windows:** in the software of the camera maker, or in the properties of the camera on the tab **Camera Control**: clear **Auto** next to **Focus** and move the slider until the marks are sharp. The exposure is on the same tab.
+
+**macOS:** with the software of the camera maker, if it offers the focus. This has not been tried with the game.
+
+Use **Calibrate lens** again afterwards: with many cameras the angle of view changes a little with the focus.
+
 ## Back to normal
 
 A camera with a fixed short time is too dark for a video call.
 
 - **Set by the game** (Chromium based browsers): the game gives the camera its own setting back when it turns it off, that is in the menu and after a round. Return to the menu before you close the page: a closed page cannot do it any more, and the camera stays too dark. If that has happened, open **Set up camera** once and go back to the menu, or unplug the camera.
 - **Set by yourself:** unplug the camera and plug it in again, that is enough for most. On Linux you can also turn the automatic mode back on: `v4l2-ctl -d /dev/video0 -c auto_exposure=3`. In the software of the camera maker choose automatic exposure.
+- **Autofocus:** on Linux `v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=1`, otherwise tick **Auto** again.
 
 Afterwards set **Camera exposure** to **Automatic** in the game, or set the fixed time again before you play.
 

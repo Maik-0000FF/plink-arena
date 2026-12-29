@@ -19,7 +19,7 @@ function markHelp() {
   return MARK_HELP[CAM.state] || MARK_HELP.none;
 }
 const SLOW_HELP = 'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder';
-const AIM_HELP = 'Trage unter Einstellungen die Bildschirmdiagonale ein und nutze „Linse einmessen“';
+const AIM_HELP = 'Nutze „Linse einmessen“ und stelle dort die Bildschirmdiagonale ein';
 const ALL_GOOD = 'Alles bereit';
 // All hints the setup can show
 const SETUP_HELP = [...Object.values(MARK_HELP), SLOW_HELP, AIM_HELP, ALL_GOOD];
@@ -261,7 +261,8 @@ function centerCamera() {
 }
 // While a start is under way further clicks do not count: they would create two camera streams, and only the second one would be stopped again
 // note: element for the error message, onFail: what follows a failed start. Without a camera the start is repeated once there is one
-async function withCamera(action, note = byId('camError'), onFail = showMenu) {
+// again: what follows when a missing camera is plugged in later
+async function withCamera(action, note = byId('camError'), onFail = showMenu, again = action) {
   if (CAM.starting) return;
   const own = (CAM.starting = {});
   stopWaiting();
@@ -276,7 +277,7 @@ async function withCamera(action, note = byId('camError'), onFail = showMenu) {
     note.textContent = T(CAM_ERRORS[e.name] || CAM_ERRORS.other);
     onFail();
     offerTrial(!G.running);
-    if (['NotFoundError', 'lost'].includes(e.name)) waitForCamera(() => withCamera(action, note, onFail));
+    if (['NotFoundError', 'lost'].includes(e.name)) waitForCamera(() => withCamera(again, note, onFail));
     return;
   } finally {
     if (CAM.starting === own) CAM.starting = null;
@@ -300,15 +301,38 @@ function cameraLost() {
   else if (!paused) waitForCamera(() => setPaused(false));
 }
 /* The library takes the values of the screen only at the start of the camera
-   Values of the screen      What follows
-   as at the start           action at once
-   changed since then        camera starts again, then action. Without a camera the menu says why */
+   Situation                                  What follows
+   values as at the start, camera runs        action at once
+   values changed since then                  camera starts again, then action
+   camera is starting                         action waits for it, only the newest one is kept
+   closeLens() meanwhile                      no action, the camera runs on
+   camera does not start                      menu with a message, the setup opens again once there is a camera */
+let waitingAction = null;
 function withScreen(action) {
   const now = screenValues(),
-    { screen } = CAM;
+    { screen } = CAM,
+    { setupFirst } = G;
+  if (CAM.starting) {
+    waitingAction = action;
+    return;
+  }
   if (screen && screen.inch === now.inch && screen.curve === now.curve) return action();
   CAM.stop();
-  withCamera(action);
+  // Errors and spread of the old values
+  CHECK.dots = [];
+  CHECK.rest = [];
+  waitingAction = action;
+  withCamera(
+    () => {
+      const next = waitingAction;
+      waitingAction = null;
+      // The values can have changed once more while the camera was starting
+      if (next) withScreen(next);
+    },
+    byId('camError'),
+    showMenu,
+    () => startCamTest(setupFirst),
+  );
 }
 // Back to the menu, by default to the page shown last
 function showMenu(page = menuPage) {
@@ -370,10 +394,12 @@ function setupSection(first) {
     'p-note',
     SETUP_HELP.map(text => T(text)),
   );
-  UI.button(s, { label: T(first ? 'Weiter zum Spiel' : 'Fertig'), primary: true, onClick: finishSetup }).classList.add('p-pause');
+  UI.button(s, { label: T(first ? 'Weiter zum Spiel' : 'Fertig'), primary: true, small: true, onClick: finishSetup }).classList.add(
+    'p-pause',
+  );
 }
 // The grade is not told by its color alone
-const GRADE_SIGN = { good: '✓', fair: '!', bad: '✗' };
+const GRADE_SIGN = { good: '✓', fair: '!', bad: '✗', open: '○' };
 function updateSetupRows() {
   const checks = setupChecks(),
     open = checks.find(c => c[1] && c[1] !== 'good');
@@ -386,15 +412,17 @@ function updateSetupRows() {
 // The setup counts as done. When it came before the first game, the game begins now
 function finishSetup() {
   store(SETUP_DONE, '1');
-  const play = G.setupFirst;
-  G.setupFirst = false;
-  if (play) {
-    G.camTest = false;
+  closeLens();
+  if (!G.setupFirst) {
+    showMenu();
+    return;
+  }
+  withScreen(() => {
+    G.setupFirst = G.camTest = false;
     // The camera stays on for the game: no dots and no measurement in it
     CAM.pointer.check(false);
-    closeLens();
-    withScreen(beginRun);
-  } else showMenu();
+    beginRun();
+  });
 }
 function startCamTest(first = false) {
   resize();
@@ -425,6 +453,7 @@ function startCamTest(first = false) {
   ])
     UI.button(row, {
       label: T(label),
+      small: true,
       onClick: () => {
         showTestPage('mess');
         run();
@@ -463,7 +492,7 @@ function testKeys() {
 // page: 'mess' for the test pattern, 'scheibe' for the target
 function showTestPage(page) {
   G.testPage = page;
-  if (page !== 'mess' && CHECK.lens) leaveLens();
+  if (page !== 'mess') closeLens();
   if (HUD.testKeys) fillKeys(HUD.testKeys, testKeys());
 }
 function trialShot() {
@@ -473,7 +502,7 @@ function pressTestKey(code) {
   if (code === 'KeyC') centerCamera();
   else if (code === 'KeyT') showTestPage(measureActive() ? 'scheibe' : 'mess');
   else if (code === 'Escape') {
-    if (CHECK.lens) leaveLens();
+    if (CHECK.lens) closeLens();
     else showMenu();
   } else if (measureActive()) return;
   else if (code === 'KeyL') nextLight();
@@ -548,7 +577,7 @@ function drawPreview() {
   // The camera image is dimmed, otherwise the marks in it would count as marks themselves
   const outlines = CAM.visible() ? CAM.pointer.outlines : null;
   c.lineWidth = 2 * panelRatio();
-  // Only drawn while everything is fine
+  // Where the marks are according to the calculated position, also when one of them is covered
   c.strokeStyle = THEME.measure.good;
   for (const [corner, across, down] of outlines || []) {
     c.beginPath();

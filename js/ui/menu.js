@@ -366,14 +366,14 @@ function buildSettings() {
   controlsList(tabs.steuerung);
 }
 // Remembered value, the fallback when there is none that fits
-function saved(key, ok, fallback) {
-  const v = store(key);
+function saved(key, ok, fallback, memory = store) {
+  const v = memory(key);
   return ok(v) ? v : fallback;
 }
-// Slider for a value of camera or screen, remembered under its key. after: what follows a change
-function setupSlider(parent, key, { label, hint, range, value, unit, exact, after = () => {} }) {
+// Slider for a value of camera or screen, remembered under its key. after: what follows a change, memory: where it is kept, like store()
+function setupSlider(parent, key, { label, hint, range, value, unit, exact, after = () => {}, memory = store }) {
   const [min, max, step] = range,
-    s = store('setup_' + key);
+    s = memory('setup_' + key);
   return UI.slider(parent, {
     label: T(label),
     hint: hint && T(hint),
@@ -384,35 +384,32 @@ function setupSlider(parent, key, { label, hint, range, value, unit, exact, afte
     value: s === null ? value : Number(s),
     format: v => fmt(v, step < 1 ? 1 : 0) + (unit === '°' ? '' : ' ') + unit,
     onChange: v => {
-      store('setup_' + key, v);
+      memory('setup_' + key, v);
       // The measured distortion fits only the values it was measured with
-      store('setup_k1', 0);
+      memory('setup_k1', 0);
       after();
     },
   });
 }
-// Size and shape of the screen, in the settings and before the lens calibration. changed: called after each change
-function screenFields(parent, changed = () => {}) {
+// Size and shape of the screen, in the settings and before the lens calibration
+function screenFields(parent, memory = store) {
   const fields = {};
   fields.screen = setupSlider(parent, 'screen', {
     label: 'Bildschirmdiagonale',
     range: [10, 100, 0.5],
     value: SETUP.screenInch,
     unit: T('Zoll'),
-    after() {
-      fitRadius(fields);
-      changed();
-    },
+    after: () => fitRadius(fields, memory),
+    memory,
   });
   fields.form = UI.choice(parent, {
     label: T('Bildschirmform'),
     options: options(SCREEN_FORMS),
-    value: saved('setup_form', known(SCREEN_FORMS), 'auto'),
+    value: saved('setup_form', known(SCREEN_FORMS), 'auto', memory),
     onChange: v => {
-      store('setup_form', v);
-      store('setup_k1', 0); // as for the other values
+      memory('setup_form', v);
+      memory('setup_k1', 0); // as for the other values
       fields.radius.show(v === 'gebogen');
-      changed();
     },
   });
   fields.radius = setupSlider(parent, 'radius', {
@@ -422,30 +419,48 @@ function screenFields(parent, changed = () => {}) {
     value: SETUP.radius,
     unit: 'mm',
     exact: SETUP.radiusRange,
-    after: changed,
+    memory,
   });
-  fitRadius(fields);
+  fitRadius(fields, memory);
   fields.radius.show(fields.form.get() === 'gebogen');
   return fields;
 }
 // Show in one set of these controls what the other one holds
-function copyScreen(from, to) {
+function copyScreen(from, to, memory = store) {
   to.screen.set(from.screen.get());
   to.form.set(from.form.get());
-  fitRadius(to);
+  fitRadius(to, memory);
   to.radius.set(from.radius.get());
   to.radius.show(from.form.get() === 'gebogen');
+}
+/* The same controls as a draft: nothing is stored until take()
+   Values when take() is called        What follows
+   as in the settings                  nothing, the measured distortion stays as well
+   changed                             stored and shown in the settings */
+function screenDraft(parent) {
+  const edits = new Map(),
+    memory = (key, value) => (value === undefined ? (edits.get(key) ?? store(key)) : edits.set(key, value)),
+    fields = screenFields(parent, memory),
+    values = f => [f.screen.get(), f.form.get(), f.form.get() === 'gebogen' && f.radius.get()].join();
+  copyScreen(M, fields, memory);
+  return {
+    take() {
+      if (values(fields) === values(M)) return;
+      for (const [key, value] of edits) store(key, value);
+      copyScreen(fields, M);
+    },
+  };
 }
 /* The slider of the radius offers only what the screen can have. The radius that was entered stays stored,
    so it comes back when the diagonal is only moved past a large value
    Radius entered                     Shown and used
    possible for the diagonal          as entered, also a measured one beyond the slider
    too small for the diagonal         the smallest one the slider offers */
-function fitRadius(fields = M) {
+function fitRadius(fields = M, memory = store) {
   const [min, , step] = SETUP.radiusSlider,
     least = smallestRadius(fields.screen.get()),
     from = Math.max(min, Math.ceil(least / step) * step),
-    entered = Number(store('setup_radius')) || SETUP.radius;
+    entered = Number(memory('setup_radius')) || SETUP.radius;
   fields.radius.setMin(from);
   fields.radius.set(entered < least ? from : entered);
 }

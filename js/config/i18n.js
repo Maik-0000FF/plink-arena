@@ -317,6 +317,10 @@ const EN = {
   'Unten': 'Down',
   'Abbrechen': 'Cancel',
   'Wiederholen': 'Repeat',
+  'Bildschirm prüfen': 'Check screen',
+  'Verschwinden die Marken bei Bewegung, schalte den Autofokus der Kamera aus und stelle die Belichtung fest ein.':
+    'If the marks disappear while you move, turn off the autofocus of the camera and set a fixed exposure.',
+  'Autofokus und Belichtung einstellen': 'How to set autofocus and exposure',
   'Kamerabild': 'Camera image',
   'Details': 'Details',
   'Verzögerung messen': 'Measure latency',
@@ -355,7 +359,7 @@ const EN = {
   'Mach den Raum heller oder stelle den Bildschirm dunkler': 'Brighten the room or turn down the screen brightness',
   'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder':
     'Brighten the room: in dim light many cameras deliver fewer frames',
-  'Trage unter Einstellungen die Bildschirmdiagonale ein und nutze „Linse einmessen“':
+  'Nutze „Linse einmessen“ und stelle dort die Bildschirmdiagonale ein':
     'Enter your screen diagonal under Settings and use “Calibrate lens”',
   'Die Kamera liefert nur {0} Bilder je Sekunde': 'The camera delivers only {0} frames per second',
   'Einrichtung': 'Setup',

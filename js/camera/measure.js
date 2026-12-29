@@ -39,12 +39,14 @@ const LENS_MOVE = {
   below: 'Bewege die Kamera nach unten und ziele weiter auf die Mitte',
 };
 const LENS_MORE = 'Ziele aus weiteren Richtungen auf die Mitte';
+const EXPOSURE_GUIDE = 'https://github.com/Maik-0000FF/plink-arena/blob/main/docs/EXPOSURE.md';
 const LENS_SIDES = { left: 'Links', right: 'Rechts', above: 'Oben', below: 'Unten' };
 const LENS_PREPARE = [
   'Stelle oben Größe und Form deines Bildschirms ein. Davon hängt ab, ob die Messung stimmt.',
   'Alle vier Eckmarken müssen im Kamerabild sein. An einem Monitor passt etwa 1 m Abstand.',
   'Bewege die ganze Kamera nach links, rechts, oben und unten und ziele dabei weiter auf die Mitte. Drehen auf der Stelle reicht nicht.',
   'Halte in jeder Richtung mehrmals kurz still.',
+  'Verschwinden die Marken bei Bewegung, schalte den Autofokus der Kamera aus und stelle die Belichtung fest ein.',
 ];
 /* Result of the library       Message
    ok                          field of view, and the calculated distance to check with a tape measure
@@ -114,7 +116,8 @@ function startDelay() {
 function stepFlash(now) {
   const F = CHECK.flash;
   if (!F) return;
-  if (F.since === null && now >= F.next) {
+  // Without images nobody would see the dot go dark, for example right after the start of the camera
+  if (F.since === null && now >= F.next && CAM.fps) {
     CHECK.dark = !CHECK.dark;
     F.since = now;
   } else if (F.since !== null && now - F.since > MEASURE.flashLimit) {
@@ -140,37 +143,41 @@ function watchFlash(lit) {
 /* ---------- Lens calibration: field of view and curve from several directions ---------- */
 /* The guide on the test pattern. CHECK.lens is null while it is closed
    Step      Shows                                              Buttons
-   ready     values of the screen, what to prepare              Start, Cancel
+   ready     values of the screen, what to prepare              Start takes the values over, Cancel drops them
    run       next direction, directions done, progress          Cancel
    ok        field of view, distance to check                   Done, Repeat
    failed    reason, and what helps                             Repeat, Cancel
+   failed    screen and measurement do not match                Check screen (back to ready), Cancel
    Esc, the latency measurement, the target and leaving the setup close it in every step */
-let guide = null;
+let guide = null,
+  // What had the focus before the guide opened
+  guideFrom = null;
 function openLens() {
   CHECK.flash = null;
   CHECK.dark = false;
   CHECK.text = '';
   CAM.pointer.cancelCalibration();
+  if (!guide) guideFrom = document.activeElement;
   showLens('ready');
 }
 function runLens() {
   withScreen(() => {
-    if (!G.camTest) return;
     showLens('run');
     CAM.pointer.calibrate();
   });
 }
+// Also drops what waits for the camera
 function closeLens() {
-  CHECK.lens = null;
+  CHECK.lens = waitingAction = null;
   if (UI.closeOpen) UI.closeOpen();
-  if (guide) guide.remove();
-  guide = null;
+  if (guide) {
+    // Only when the focus would be lost with the guide
+    const back = guide.contains(document.activeElement) && guideFrom;
+    guide.remove();
+    if (back) back.focus();
+  }
+  guide = guideFrom = null;
   if (CAM.pointer) CAM.pointer.cancelCalibration();
-}
-// Closed by the player: values of the screen changed meanwhile count for the test pattern as well
-function leaveLens() {
-  closeLens();
-  withScreen(() => {});
 }
 function lensFound() {
   return T('Bildwinkel {0}°, berechneter Abstand {1} cm', fmt(CHECK.lens.fov, 1), CAM.visible() ? fmt(CAM.dist / 10, 0) : '-');
@@ -179,13 +186,22 @@ const LENS_STEPS = {
   ready(box) {
     const list = el('ol', 'p-steps'),
       fields = el('div', 'guide-fields'),
-      own = screenFields(fields, () => copyScreen(own, M));
-    copyScreen(M, own);
+      draft = screenDraft(fields);
     for (const text of LENS_PREPARE) list.append(el('li', '', T(text)));
-    box.append(fields, list);
+    const more = el('a', '', T('Autofokus und Belichtung einstellen'));
+    more.href = EXPOSURE_GUIDE;
+    more.target = '_blank';
+    more.rel = 'noopener noreferrer';
+    box.append(fields, list, more);
     return [
-      ['Starten', runLens],
-      ['Abbrechen', leaveLens],
+      [
+        'Starten',
+        () => {
+          draft.take();
+          runLens();
+        },
+      ],
+      ['Abbrechen', closeLens],
     ];
   },
   run(box) {
@@ -197,16 +213,15 @@ const LENS_STEPS = {
         const e = el('span');
         sides.append(e);
         return { e, side, name: T(name) };
-      });
-    const count = el('div', 'p-note');
+      }),
+      count = el('div', 'p-note');
     box.append(sides, count);
-    lens.update = ({ frames, needed, missing, side: now }) => {
+    lens.update = ({ frames, needed, missing }) => {
       say(T(missing.length ? LENS_MOVE[missing[0]] : LENS_MORE));
       for (const { e, side, name } of marks) {
         const done = !missing.includes(side);
-        e.textContent = (done ? GRADE_SIGN.good : '○') + ' ' + name;
+        e.textContent = (done ? GRADE_SIGN.good : GRADE_SIGN.open) + ' ' + name;
         e.classList.toggle('done', done);
-        e.classList.toggle('now', side === now);
       }
       count.textContent = !needed ? '\u00a0' : T('Halte zwischendurch kurz still ({0} von {1})', Math.min(frames, needed), needed);
     };
@@ -224,10 +239,7 @@ const LENS_STEPS = {
   },
   failed(box) {
     box.append(el('div', 'guide-now', T(LENS_FAILED[CHECK.lens.result])));
-    return [
-      ['Wiederholen', runLens],
-      ['Abbrechen', closeLens],
-    ];
+    return [CHECK.lens.result === 'poor' ? ['Bildschirm prüfen', openLens] : ['Wiederholen', runLens], ['Abbrechen', closeLens]];
   },
 };
 function showLens(step, facts) {
@@ -235,20 +247,21 @@ function showLens(step, facts) {
   CHECK.lens = { step, ...facts };
   const head = el('div', 'p-title', T('Linse einmessen')),
     row = el('div', 'btnrow');
-  guide = el('section', 'guide');
+  guide = el('section', 'guide' + (step === 'run' ? ' measuring' : ''));
+  guide.tabIndex = -1;
   guide.setAttribute('aria-labelledby', UI.name(head, 'guide'));
   guide.append(head);
   const buttons = LENS_STEPS[step](guide).map(([label, onClick], i) =>
-    UI.button(row, { label: T(label), primary: i === 0 && step !== 'run', onClick }),
+    UI.button(row, { label: T(label), primary: i === 0 && step !== 'run', small: true, onClick }),
   );
   guide.append(row);
   byId('stage').append(guide);
   // While it measures no button has the focus, a key pressed by accident would end it
-  if (step !== 'run') buttons[0].focus();
+  (step === 'run' ? guide : buttons[0]).focus();
 }
-function takeLens({ result, fov, k1, curve, frames, needed, missing, side }) {
+function takeLens({ result, fov, k1, curve, frames, needed, missing }) {
   if (!G.camTest || CHECK.lens?.step !== 'run' || result === 'stopped') return;
-  if (!result) CHECK.lens.update({ frames, needed, missing, side });
+  if (!result) CHECK.lens.update({ frames, needed, missing });
   else if (result !== 'ok') showLens('failed', { result });
   else {
     M.hfov.set(fov);

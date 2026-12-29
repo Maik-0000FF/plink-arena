@@ -18,8 +18,9 @@ All notable changes to Plink Arena are listed here. The format follows
 ### Changed
 
 - **Calibrate lens** shows what to prepare, which directions are done and what to do with the result. Size and shape of the screen can be set there as well
-- The sidebar of the camera setup is ordered by workflow and fits without scrolling, technical values are under **Details**
-- The detected corner marks in the camera image are green instead of red
+- The sidebar of the camera setup is ordered by workflow and fits a window 1080 pixels high without scrolling, technical values are under **Details**
+- The corner marks drawn into the camera image are green instead of red
+- The guide to the exposure explains how to turn off the autofocus as well
 - camera-pointer 0.2.1: finds strongly curved screens, follows the marks better when the brightness changes, and gives the camera its own exposure back more reliably
 - The test pattern and the target of the camera setup are gray while the camera controls the exposure itself. Black led to long exposures
 - The ring around a dot of the test pattern gets thicker with a larger error, and trial shots have a dark rim
@@ -30,6 +31,7 @@ All notable changes to Plink Arena are listed here. The format follows
 ### Fixed
 
 - The sidebar of the camera setup no longer jumps when a hint appears
+- Holding **Esc** no longer leaves more than one level
 - An open list closes when the page scrolls or the window changes its size, before it stayed behind
 - The slider of the curve radius offers only what fits to the diagonal, before a smaller radius was raised without a word
 - Without the camera, lengths in millimeters are right in fullscreen at any zoom

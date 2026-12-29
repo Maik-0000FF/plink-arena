@@ -63,7 +63,6 @@ const THEME = {
     msgShadow: 'rgba(0,0,0,0.75)',
     frame: '#ffffff',
     frameInk: '#000000',
-    aim: '#ff3b30',
     testBg: '#000000',
     lastHole: '#e2a43b',
   },

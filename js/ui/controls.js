@@ -275,8 +275,8 @@ const UI = {
       },
     };
   },
-  button(parent, { label, onClick, primary }) {
-    const b = el('button', 'ui-btn' + (primary ? ' primary' : ''), label);
+  button(parent, { label, onClick, primary, small }) {
+    const b = el('button', 'ui-btn' + (primary ? ' primary' : '') + (small ? ' small' : ''), label);
     b.type = 'button';
     b.addEventListener('click', onClick);
     parent.append(b);
