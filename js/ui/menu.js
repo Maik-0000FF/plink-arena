@@ -168,9 +168,17 @@ function controlsList(parent) {
   }
   parent.append(keys);
 }
-function toggleFullscreen() {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen();
+/* Browser               Note
+   changes the mode      none, an earlier one goes away
+   refuses               says so, until the page of the menu changes */
+async function toggleFullscreen() {
+  const note = byId('camError');
+  try {
+    await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+    note.textContent = '';
+  } catch {
+    note.textContent = T('Vollbild ist nicht verfügbar');
+  }
 }
 // Illumination in the open list. A sight without illumination would look the same in every color
 function previewLed(canvas, id) {

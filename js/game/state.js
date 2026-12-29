@@ -70,7 +70,7 @@ function fieldLane() {
   const F = FIELD,
     n = F.perRound,
     targets = [];
-  const order = Array.from({ length: n }, (_, i) => i).sort(() => Math.random() - 0.5);
+  const order = shuffled(Array.from({ length: n }, (_, i) => i));
   for (let i = 0; i < n; i++) {
     const fig = pickFigure(),
       mm = (FIGURES[fig].size / 100) * rand(0.85, 1.1),
