@@ -45,6 +45,35 @@ function layer(w, h) {
   c.scale(DPR, DPR);
   return c;
 }
+// Canvas pixels per drawn unit. A canvas does not scale shadows and blur itself, so their sizes are multiplied by this
+function canvasScale(c) {
+  const { a, b } = c.getTransform();
+  return Math.hypot(a, b);
+}
+// Soft shadow, one of SOFT. size: what its measures refer to, in drawn units
+function softShadow(c, { blur, x = 0, y = 0 }, size = 1) {
+  const k = canvasScale(c) * size;
+  c.shadowColor = S.shadowDeep;
+  c.shadowBlur = blur * k;
+  c.shadowOffsetX = x * k;
+  c.shadowOffsetY = y * k;
+}
+// Blur everything that is drawn from now on, width in drawn units
+function blurred(c, width) {
+  c.filter = 'blur(' + (width * canvasScale(c)).toFixed(1) + 'px)';
+}
+/* Paint a picture that fills the window sharp first and blur it once as a whole, much faster than blurring each shape.
+   paint(q, rim) has to fill the window and a rim around it */
+function paintBlurred(c, width, paint) {
+  const rim = SOFT.rim * width,
+    q = layer(W + 2 * rim, Hh + 2 * rim);
+  q.translate(rim, rim);
+  paint(q, rim);
+  c.save();
+  blurred(c, width);
+  c.drawImage(q.canvas, -rim, -rim, q.canvas.width / DPR, q.canvas.height / DPR);
+  c.restore();
+}
 function seeded(n) {
   return () => {
     n = (n + 0x6d2b79f5) | 0;

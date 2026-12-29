@@ -32,9 +32,7 @@ function starStand(c, h) {
     c.fillRect(x - w, y, 2 * w, l);
   };
   c.save();
-  c.shadowColor = S.shadowDeep;
-  c.shadowBlur = 12;
-  c.shadowOffsetX = 5;
+  softShadow(c, SOFT.stand);
   tube(0, 0, 21, h);
   c.restore();
   for (let y = 70; y < h; y += 120) {

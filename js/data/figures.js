@@ -149,6 +149,19 @@ const VIEW = { cardFrac: 0.6, plateFrac: 0.24, closeMax: 28, fieldFov: 90 };
 
 const FIELD = { perRound: 8, minDist: 14, maxDist: 34, refDist: 22, refH: 0.35, eyeH: 1.0, postH: 0.06, edge: 34, jitter: 0.25 };
 
+/* Soft edges in the scenes. Shadows: width (blur) and offset (x, y), awning and stand in mm of their scene, frame as a share of half its width.
+   Blurred backgrounds: forest as a share of the height of the window, clouds and meadow in page pixels.
+   rim: how far a picture that is blurred as a whole reaches beyond the window, in widths of its blur. Less would let the edges fade */
+const SOFT = {
+  awning: { blur: 24, y: 10 },
+  stand: { blur: 13.75, x: 5.75 },
+  frame: { blur: 0.0773 },
+  forest: 0.008,
+  clouds: 7,
+  meadow: 10,
+  rim: 3,
+};
+
 // Shooting gallery: measures in mm, origin in the center of the picture, y down
 const BOOTH = {
   height: 1300,
