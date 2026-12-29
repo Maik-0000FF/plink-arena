@@ -58,7 +58,7 @@ kreuz: {
    node tests/ui.test.js
    ```
 4. Format the code as described in the [README](README.md#development).
-5. Open a pull request against the **`main`** branch and describe what you changed and why.
+5. Open a pull request against the **`dev`** branch and describe what you changed and why. GitHub suggests `main`, so change the base branch. `main` only receives the tested state of `dev`.
 
 Please keep to these rules, the tests check most of them:
 

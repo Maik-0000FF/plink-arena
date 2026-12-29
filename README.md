@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <p align="center"><img height="128" src="assets/icon.svg" alt="Plink Arena"></p>
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![CI](https://github.com/Maik-0000FF/plink-arena/actions/workflows/ci.yml/badge.svg)](https://github.com/Maik-0000FF/plink-arena/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Maik-0000FF/plink-arena)](https://github.com/Maik-0000FF/plink-arena/releases/latest)
 ![Runs in the browser](https://img.shields.io/badge/runs%20in-the%20browser-4ade80)
 ![No build step](https://img.shields.io/badge/build%20step-none-555)
 ![Languages: English, German](https://img.shields.io/badge/languages-English%20%7C%20German-0b7285)
