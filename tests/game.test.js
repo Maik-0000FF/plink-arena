@@ -107,7 +107,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -399,6 +399,106 @@ check(
       found = [after(plain, 68.4), after(plain, 115.37), after(exact, 68.37), after(exact, 115.37), after(exact, 500), after(exact, NaN)];
     document = real;
     return found.join() === '68.4,110,68.37,115.37,110,110';
+  }),
+);
+
+/* The list of a choice, with stand-ins for the elements of the page. After the table of UI.choice in js/ui/controls.js */
+check(
+  'Choice: the preview follows pointer and arrow keys, only a click or Enter chooses',
+  inGame(() => {
+    const real = { document, window },
+      made = [];
+    let kept = 0;
+    window = { innerHeight: 1000 };
+    class Node {
+      constructor(tag) {
+        Object.assign(this, { tag, className: '', children: [], style: {}, on: {}, offsetHeight: 0 });
+        this.classList = { toggle() {} };
+        made.push(this);
+      }
+      setAttribute() {}
+      removeAttribute() {}
+      append(...e) {
+        this.children.push(...e);
+      }
+      remove() {
+        this.gone = true;
+      }
+      scrollIntoView() {}
+      getBoundingClientRect() {
+        return { top: 0, bottom: 0, left: 0, width: 0 };
+      }
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+    }
+    document = { createElement: tag => new Node(tag), body: new Node('body') };
+    const shown = [],
+      chosen = [],
+      last = name => made.findLast(e => e.className.split(' ')[0] === name),
+      entries = () => last('ui-items').children,
+      key = k => last('ui-choice').on.keydown({ key: k, preventDefault() {} }),
+      choice = preview =>
+        UI.choice(new Node('div'), {
+          label: '',
+          options: ['a', 'b', 'c'].map(v => ({ value: v, label: v })),
+          value: 'b',
+          onChange: v => chosen.push(v),
+          preview,
+        });
+    // Drawing the same entry again changes nothing
+    const c = choice((canvas, v) => shown.at(-1) === canvas.tag + v || shown.push(canvas.tag + v)),
+      found = [];
+    last('ui-choice').on.click();
+    entries()[2].on.mousemove();
+    key('ArrowUp');
+    key('ArrowUp');
+    key('End');
+    key('Home');
+    found.push(shown.join() === 'canvasb,canvasc,canvasb,canvasa,canvasc,canvasa', c.get() === 'b' && !chosen.length);
+    // A click beside the entries keeps the focus on the button, so the list stays
+    last('ui-list').on.mousedown({ preventDefault: () => kept++ });
+    found.push(kept === 1 && !last('ui-list').gone);
+    key('Escape');
+    found.push(c.get() === 'b' && !chosen.length);
+    key('Enter');
+    key('ArrowDown');
+    key('Enter');
+    found.push(c.get() === 'c' && chosen.join() === 'c');
+    last('ui-choice').on.click();
+    entries()[0].on.mousedown({ button: 0 });
+    found.push(c.get() === 'a' && chosen.join() === 'c,a');
+    // Without a preview there is no picture
+    const pictures = made.filter(e => e.tag === 'canvas').length;
+    choice();
+    last('ui-choice').on.click();
+    found.push(entries().length === 3 && made.filter(e => e.tag === 'canvas').length === pictures);
+    key('Escape');
+    // Too little room for picture and entries: the entries go first
+    window.innerHeight = 100;
+    choice(() => {});
+    last('ui-choice').on.click();
+    found.push(entries().length === 3 && last('ui-preview').gone);
+    key('Escape');
+    ({ document, window } = real);
+    return found.every(Boolean);
+  }),
+);
+
+check(
+  'Illumination in the list: each entry in its color, a sight without illumination is replaced',
+  inGame(() => {
+    const real = { drawSight, M: { ...M } },
+      drawn = [];
+    M.ledPower = { get: () => 0.7 };
+    drawSight = (c, kind, x, y, { led }) => drawn.push([kind, led.id, led.power].join(' '));
+    for (const kind of ['punkt', 'winkel', 'diopter', 'aus']) {
+      M.sight = { get: () => kind };
+      previewLed(byId('any'), 'gruen');
+    }
+    drawSight = real.drawSight;
+    Object.assign(M, real.M);
+    return drawn.join() === 'punkt gruen 0.7,winkel gruen 0.7,kreuz gruen 0.7,kreuz gruen 0.7';
   }),
 );
 

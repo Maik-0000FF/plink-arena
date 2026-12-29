@@ -371,7 +371,7 @@ function startCamTest(first = false) {
   resize();
   G.camTest = true;
   G.setupFirst = first;
-  G.testSight = 'kreuz';
+  G.testSight = FIRST_SIGHT;
   G.testPage = 'mess';
   resetMeasure();
   G.fx = [];
