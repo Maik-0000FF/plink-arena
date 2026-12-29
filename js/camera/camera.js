@@ -360,8 +360,8 @@ const SETUP_ROWS = [
 // Instructions before the first game: what the player should do, in this order
 const SETUP_STEPS = [
   'Richte die Kamera auf den Bildschirm, bis alle vier weißen Eckmarken im Kamerabild sind.',
-  'Bewege die Kamera: Das Fadenkreuz folgt ihr. Du musst nichts treffen.',
-  'Zeigt das Fadenkreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.',
+  'Bewege die Kamera: Das Kreuz folgt ihr. Du musst nichts treffen.',
+  'Zeigt das Kreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.',
   'Stehen die Anzeigen unten auf Grün oder Gelb, drücke „Weiter zum Spiel“.',
 ];
 // For each item: row, grade (good, fair, bad or null for not known yet), display, help
