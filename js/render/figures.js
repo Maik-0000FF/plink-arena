@@ -62,6 +62,18 @@ function softShadow(c, { blur, x = 0, y = 0 }, size = 1) {
 function blurred(c, width) {
   c.filter = 'blur(' + (width * canvasScale(c)).toFixed(1) + 'px)';
 }
+/* Paint a picture that fills the window sharp first and blur it once as a whole, much faster than blurring each shape.
+   paint(q, rim) has to fill the window and a rim around it */
+function paintBlurred(c, width, paint) {
+  const rim = SOFT.rim * width,
+    q = layer(W + 2 * rim, Hh + 2 * rim);
+  q.translate(rim, rim);
+  paint(q, rim);
+  c.save();
+  blurred(c, width);
+  c.drawImage(q.canvas, -rim, -rim, q.canvas.width / DPR, q.canvas.height / DPR);
+  c.restore();
+}
 function seeded(n) {
   return () => {
     n = (n + 0x6d2b79f5) | 0;

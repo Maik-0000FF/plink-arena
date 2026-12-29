@@ -36,23 +36,23 @@ function foliage(c, rnd, x, y, r, colors, n) {
     );
   }
 }
-function paintCloseup(c, V) {
-  const rnd = seeded(V.lane.seed);
-  c.save();
-  blurred(c, Hh * SOFT.forest);
+function paintForest(c, rnd, rim) {
   c.fillStyle = linear(c, 0, 0, 0, Hh, [S.leaf[2], S.leaf[1], S.leaf[0]]);
-  c.fillRect(-50, -50, W + 100, Hh + 100);
+  c.fillRect(-rim, -rim, W + 2 * rim, Hh + 2 * rim);
   for (let i = 0; i < 7; i++) {
     const x = rnd() * W,
       w = Hh * (0.03 + rnd() * 0.05);
     c.fillStyle = linear(c, x - w, 0, x + w, 0, [S.bark[0], S.bark[1], S.bark[0]]);
-    c.fillRect(x - w, -50, 2 * w, Hh * (0.75 + rnd() * 0.2) + 50);
+    c.fillRect(x - w, -rim, 2 * w, Hh * (0.75 + rnd() * 0.2) + rim);
   }
   for (let i = 0; i < 16; i++) foliage(c, rnd, rnd() * W, rnd() * Hh * 0.8, Hh * (0.12 + rnd() * 0.12), S.leaf, 26);
   for (let i = 0; i < 26; i++) circle(c, rnd() * W, rnd() * Hh * 0.6, Hh * (0.01 + rnd() * 0.03), S.bokeh);
   c.fillStyle = linear(c, 0, Hh * 0.72, 0, Hh, [S.none, S.grass[0]]);
-  c.fillRect(-50, Hh * 0.72, W + 100, Hh * 0.4);
-  c.restore();
+  c.fillRect(-rim, Hh * 0.72, W + 2 * rim, Hh * 0.28 + rim);
+}
+function paintCloseup(c, V) {
+  const rnd = seeded(V.lane.seed);
+  paintBlurred(c, Hh * SOFT.forest, (q, rim) => paintForest(q, rnd, rim));
   grass(c, rnd, 900, () => [rnd() * W, Hh * (1.02 - rnd() * 0.05)], Hh * 0.13);
   if (!V.lane.targets) {
     // Wooden frame for paper targets

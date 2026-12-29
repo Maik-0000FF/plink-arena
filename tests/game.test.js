@@ -132,7 +132,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, DPR:writable, layer:writable, CACHE, SCENES, drawStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, DPR:writable, layer:writable, CACHE, SCENES, SOFT, paintCloseup, drawStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -791,6 +791,39 @@ check(
     ({ DPR, W, Hh, layer } = real);
     CACHE.sprites.clear();
     return same;
+  }),
+);
+check(
+  'Forest: blurred once as a whole, with a rim outside of the window so that the edges do not fade',
+  inGame(() => {
+    const real = { DPR, layer };
+    return [1, 2].every(density => {
+      DPR = density;
+      startGame('ringe');
+      const notes = [],
+        // Both pictures note into one list, sharp: the one that is blurred afterwards
+        note = (name, canvas) => {
+          const set = { canvas, getTransform: () => ({ a: density, b: 0 }) };
+          return new Proxy(set, {
+            get: (_, key) =>
+              key in set ? set[key] : (...args) => (notes.push({ name, call: key, args, filter: set.filter }), ctx[key](...args)),
+          });
+        };
+      layer = (w, h) => note('sharp', { width: w * density, height: h * density });
+      paintCloseup(note('scene', {}), viewParams());
+      ({ DPR, layer } = real);
+      const soft = notes.filter(n => n.filter && !['save', 'restore'].includes(n.call)),
+        fill = notes.find(n => n.name === 'sharp' && n.call === 'fillRect').args,
+        // Beyond two widths of the blur hardly anything is left of it
+        need = 2 * Hh * SOFT.forest,
+        covers = ([x, y, w, h]) => x <= -need && y <= -need && x + w >= W + need && y + h >= Hh + need;
+      return (
+        soft.filter(n => n.call === 'drawImage').length === 1 &&
+        soft[0].call === 'drawImage' &&
+        covers(soft[0].args.slice(1)) &&
+        covers(fill)
+      );
+    });
   }),
 );
 check(
