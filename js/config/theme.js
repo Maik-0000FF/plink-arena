@@ -186,6 +186,7 @@ const THEME = {
     grid: '#1d2733',
     ring: '#3d5266',
     text: '#7f93a6',
+    cross: '#ffffff',
     back: '#000000',
     good: '#4dff88',
     fair: '#ffc247',

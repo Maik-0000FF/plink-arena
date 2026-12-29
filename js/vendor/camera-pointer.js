@@ -1,4 +1,4 @@
-/* camera-pointer 0.1.0, MIT License, Copyright (c) 2026 Maik-0000FF */
+/* camera-pointer 0.2.1, MIT License, Copyright (c) 2026 Maik-0000FF */
 var CameraPointer = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -21,6 +21,7 @@ var CameraPointer = (() => {
   // src/index.js
   var index_exports = {};
   __export(index_exports, {
+    DOT_RADIUS: () => DOT_RADIUS,
     LENS: () => LENS,
     MARKS: () => MARKS,
     VERSION: () => VERSION,
@@ -29,6 +30,7 @@ var CameraPointer = (() => {
 
   // src/config.js
   var REFERENCE_WIDTH = 1280;
+  var ANSWER_MS = 1e3;
   var CAMERA = {
     width: 1280,
     height: 720,
@@ -37,8 +39,10 @@ var CameraPointer = (() => {
     // short enough to keep fast movements sharp
     silentMs: 1e3,
     // without a new image for so long the camera counts as frozen
-    restoreMs: 300,
-    // longest time the camera stays on after stop() to get its exposure back
+    fixMs: ANSWER_MS,
+    // longest time start() waits for the camera to fix its exposure
+    restoreMs: ANSWER_MS,
+    // longest time the camera stays on after stop() to get its exposure back, the next start() waits for it
     fov: 70
     // horizontal field of view of a common webcam in degrees, until it is calibrated
   };
@@ -72,6 +76,8 @@ var CameraPointer = (() => {
     // points across the end of an arm
     span: [0.04, 0.96],
     // measured part of an arm
+    normalStep: 0.02,
+    // from an edge to the point that gives its normal, as a share of half the screen width
     reach: [40, 14, 5],
     // search distances, one pass each
     reachFound: [24, 10, 5],
@@ -83,6 +89,14 @@ var CameraPointer = (() => {
     bandMin: 0.5,
     bandMax: 1.7,
     // accepted width of an arm relative to the expected one
+    // The next four are pixels of the image as it is, they do not scale with its width
+    bandLess: 1,
+    bandMore: 1.5,
+    // the width may be off by so much in addition
+    bandBeyond: 2,
+    // so far beyond bandMax the other edge of an arm is looked for
+    scanStep: 0.5,
+    // between two places where the brightness across an edge is read
     share: 0.5,
     // share of the visible points that must be found
     minPoints: 3,
@@ -94,6 +108,8 @@ var CameraPointer = (() => {
   var SEARCH = {
     minArea: 8,
     // smallest extent in the reduced image
+    minHeight: 0.5,
+    // smallest height as a share of it
     areaRatio: 1.8,
     // allowed deviation of the area from that of a mark
     armRatio: 1.8,
@@ -116,6 +132,8 @@ var CameraPointer = (() => {
     maxMoves: 6,
     minMarks: 2,
     // needed without any known pose
+    roughError: 2,
+    // allowed error of a pose from corner points relative to POSE.maxError
     budgetMs: 14,
     // no further attempt starts after this time
     goodError: 1
@@ -137,7 +155,7 @@ var CameraPointer = (() => {
     // below this it is reported as flat
     bendRate: 0.15,
     // share of a new estimate of the bend
-    bendMarks: 4,
+    bendMarks: 3,
     // marks needed to estimate the bend
     facing: 0.5,
     // cosine of the steepest view of the screen
@@ -152,8 +170,10 @@ var CameraPointer = (() => {
     // largest change while the last pose is fresh
     soloDepth: 1.15,
     soloTurn: 0.25,
-    soloError: 1.4
+    soloError: 1.4,
     // stricter limits when only one mark is visible
+    rollStep: 0.05
+    // from the center to the points that give the roll, as a share of half the screen width
   };
   var BRIGHTNESS = {
     levels: [1, 0.6, 0.36, 0.22, 0.13, 0.08],
@@ -225,6 +245,14 @@ var CameraPointer = (() => {
     minDue: 2,
     good: 0.6,
     // share of the expected dots that must fit
+    passes: 3,
+    // how often a dot is measured, each time around the place found before
+    reachFirst: 2.2,
+    // measured surroundings in the first pass in radii, the dot may be next to its expected place
+    reach: 1.9,
+    // the same in the other passes
+    floor: 0.25,
+    // from here light counts, between the darkest and the brightest level
     // share of half the width and half the height of the screen
     places: [
       ...[-0.675, 0.675].flatMap((y) => [-0.588, -0.245, 0.245, 0.588].map((x) => [x, y])),
@@ -232,10 +260,45 @@ var CameraPointer = (() => {
       ...[-0.411, 0, 0.411].map((x) => [x, 0])
     ]
   };
+  var SOLVE = {
+    step: 0.01,
+    // change that shows how the errors react, as a share of the scale
+    turn: 0.01,
+    // scale of a rotation in rad
+    move: 0.01,
+    // scale of a shift as a share of half the screen width
+    bend: 0.01,
+    // scale of the bend
+    skew: 1,
+    // scale of the row skew in pixels
+    fov: 1,
+    // scale of the field of view in degrees
+    k1: 0.01,
+    // scale of the distortion
+    pivotMin: 1e-12,
+    // smaller ones mean that the equations break down
+    damp: 1e-3,
+    // damping at the start
+    dampLess: 5,
+    // divisor after a step that helped
+    dampMore: 8,
+    // factor after one that did not
+    dampMin: 1e-9,
+    dampMax: 1e6,
+    // from here no further step will help
+    gainMin: 1e-7,
+    // relative gain that ends the calculation
+    probe: [0.05, 1e-3, 1e-3],
+    // changes of field of view, distortion and bend that show the uncertainty
+    brokenError: 10
+    // error of an image without a pose relative to LENS.maxError
+  };
   var MM_PER_INCH = 25.4;
+  var SECOND = 1e3;
   for (const o of [MARKS, LENS, LENS.fov]) Object.freeze(o);
 
   // src/detect/image.js
+  var median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
   function toGray({ data, w, h }) {
     const n = w * h, g = new Uint8Array(n);
     for (let i = 0, p = 0; i < n; i++, p += 4) g[i] = data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29 >> 8;
@@ -316,7 +379,7 @@ var CameraPointer = (() => {
         if (sum > a.best[2]) [a.best[2], a.q[2]] = [sum, { x, y }];
         if (diff < a.best[3]) [a.best[3], a.q[3]] = [diff, { x, y }];
       }
-    return [...areas.values()].filter((a) => a.x1 - a.x0 >= least && a.y1 - a.y0 >= least * 0.5).map(({ n, x0, x1, y0, y1, q }) => ({ n, q, edge: !x0 || !y0 || x1 === w - 1 || y1 === h - 1 }));
+    return [...areas.values()].filter((a) => a.x1 - a.x0 >= least && a.y1 - a.y0 >= least * SEARCH.minHeight).map(({ n, x0, x1, y0, y1, q }) => ({ n, q, edge: !x0 || !y0 || x1 === w - 1 || y1 === h - 1 }));
   }
 
   // src/pose/geometry.js
@@ -361,6 +424,7 @@ var CameraPointer = (() => {
     const t = (-B + Math.sqrt(D)) / A;
     return t > 0 ? { x: Math.atan2(o[0] + t * n[0], c + t * n[2]) * r, y: o[1] + t * n[1], distance: t * length } : null;
   }
+  var NO_SKEW = [0, 0];
   function skewed(project, cam, [vx, vy]) {
     return (x, y) => {
       const q = project(x, y), k = (q.y - cam.cy) / (2 * cam.cy);
@@ -385,16 +449,15 @@ var CameraPointer = (() => {
   }
 
   // src/calibrate/dots.js
-  var PASSES = 3;
   var TURNS = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
   var dotPlaces = (half) => DOTS.places.map(([x, y]) => ({ x: x * half.x, y: y * half.y }));
   var dotRadius = (width, height) => DOTS.radius * Math.min(width, height);
   function findDot({ pose, skew, gray, cam }, half, dot, radius) {
-    const w = cam.cx * 2, h = cam.cy * 2, project = skewed(projector(pose, cam, half.x), cam, skew || [0, 0]), at = project(dot.x, dot.y), r = distance(at, project(dot.x + radius, dot.y));
+    const w = cam.cx * 2, h = cam.cy * 2, project = skewed(projector(pose, cam, half.x), cam, skew || NO_SKEW), at = project(dot.x, dot.y), r = distance(at, project(dot.x + radius, dot.y));
     if (!(r > 1)) return null;
     let { x: cx, y: cy } = at;
-    for (let pass = 0; pass < PASSES; pass++) {
-      const reach = r * (pass ? 1.9 : 2.2) + 1, x0 = Math.floor(cx - reach), x1 = Math.ceil(cx + reach), y0 = Math.floor(cy - reach), y1 = Math.ceil(cy + reach);
+    for (let pass = 0; pass < DOTS.passes; pass++) {
+      const reach = r * (pass ? DOTS.reach : DOTS.reachFirst) + 1, x0 = Math.floor(cx - reach), x1 = Math.ceil(cx + reach), y0 = Math.floor(cy - reach), y1 = Math.ceil(cy + reach);
       if (!(x0 >= 0 && y0 >= 0 && x1 < w && y1 < h)) return null;
       let low = 255, peak = 0;
       for (let y = y0; y <= y1; y++)
@@ -403,7 +466,7 @@ var CameraPointer = (() => {
           peak = Math.max(peak, gray[y * w + x]);
         }
       if (peak - low < IMAGE.edgeContrast) return null;
-      const base = low + (peak - low) * 0.25;
+      const base = low + (peak - low) * DOTS.floor;
       let sum = 0, sx = 0, sy = 0;
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
@@ -432,12 +495,12 @@ var CameraPointer = (() => {
   function minimize(errors, start, scale, free, rounds, limit = () => {
   }) {
     const cost = (r2) => r2.reduce((sum, v) => sum + v * v, 0), n = free.length;
-    let P = [...start], r = errors(P), c = cost(r), damp = 1e-3;
+    let P = [...start], r = errors(P), c = cost(r), damp = SOLVE.damp;
     for (let round = 0; round < rounds; round++) {
       const J = free.map((i) => {
         const q = [...P];
-        q[i] += scale[i] * 0.01;
-        return errors(q).map((v, k) => (v - r[k]) / 0.01);
+        q[i] += scale[i] * SOLVE.step;
+        return errors(q).map((v, k) => (v - r[k]) / SOLVE.step);
       }), A = J.map((a, i) => [
         ...J.map((b, j) => a.reduce((sum, v, k) => sum + v * b[k], 0) * (i === j ? 1 + damp : 1)),
         -a.reduce((sum, v, k) => sum + v * r[k], 0)
@@ -446,7 +509,7 @@ var CameraPointer = (() => {
         let m = i;
         for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[m][i])) m = j;
         [A[i], A[m]] = [A[m], A[i]];
-        if (!(Math.abs(A[i][i]) > 1e-12)) return null;
+        if (!(Math.abs(A[i][i]) > SOLVE.pivotMin)) return null;
         for (let j = 0; j < n; j++)
           if (j !== i) {
             const f = A[j][i] / A[i][i];
@@ -462,17 +525,17 @@ var CameraPointer = (() => {
         P = next;
         r = e;
         c = better;
-        damp = Math.max(1e-9, damp / 5);
-        if (gain < 1e-7 * (1 + c)) break;
+        damp = Math.max(SOLVE.dampMin, damp / SOLVE.dampLess);
+        if (gain < SOLVE.gainMin * (1 + c)) break;
       } else {
-        damp *= 8;
-        if (damp > 1e6) break;
+        damp *= SOLVE.dampMore;
+        if (damp > SOLVE.dampMax) break;
       }
     }
     return { values: P, error: Math.sqrt(c / r.length) };
   }
   function solvePose(residuals, { halfWidth, cam, start, bend, rounds = POSE.rounds, skew = null, pull = 0 }) {
-    const unit = halfWidth * 0.01, scale = [0.01, 0.01, 0.01, unit, unit, unit, 0.01, 1, 1], from = [...start.slice(0, 6), bend === null ? start[6] : bend, ...skew || []], free = [0, 1, 2, 3, 4, 5, ...bend === null ? [6] : [], ...skew ? [7, 8] : []], off = (p) => {
+    const { turn } = SOLVE, unit = halfWidth * SOLVE.move, scale = [turn, turn, turn, unit, unit, unit, SOLVE.bend, SOLVE.skew, SOLVE.skew], from = [...start.slice(0, 6), bend === null ? start[6] : bend, ...skew || []], free = [0, 1, 2, 3, 4, 5, ...bend === null ? [6] : [], ...skew ? [7, 8] : []], off = (p) => {
       const project = projector(p, cam, halfWidth);
       return residuals(skew ? skewed(project, cam, [p[7], p[8]]) : project);
     }, hold = (p) => [
@@ -504,7 +567,6 @@ var CameraPointer = (() => {
   });
 
   // src/calibrate/lens.js
-  var NO_SKEW = [0, 0];
   var focalOf = (fov) => 0.5 / Math.tan(radians(fov) / 2);
   function viewSpread(poses) {
     const all = poses.map(viewAngle);
@@ -522,13 +584,13 @@ var CameraPointer = (() => {
         const residuals = pointResiduals(pairs), fit2 = solvePose(residuals, { halfWidth, cam, start: pose, bend: curve2, rounds: LENS.poseRounds, skew: NO_SKEW });
         if (fit2) return residuals(skewed(projector(fit2.pose, cam, halfWidth), cam, fit2.skew));
         broken = true;
-        return pairs.flatMap(() => [LENS.maxError * 10, LENS.maxError * 10]);
+        return pairs.flatMap(() => [LENS.maxError * SOLVE.brokenError, LENS.maxError * SOLVE.brokenError]);
       });
     };
     const fit = minimize(
       errors,
       [start.fov, start.k1, bend],
-      [1, 0.01, 0.01],
+      [SOLVE.fov, SOLVE.k1, SOLVE.bend],
       free,
       LENS.rounds,
       (v) => v[2] = Math.min(POSE.bendMax, Math.max(0, v[2]))
@@ -542,9 +604,8 @@ var CameraPointer = (() => {
     const sigma = uncertainty(errors, fit.values, free, free.length + frames.length * 8);
     return { result: sigma < LENS.maxSigma ? "ok" : "vague", fov, k1, bend: curve, sigma, error };
   }
-  var STEPS = [0.05, 1e-3, 1e-3];
   function uncertainty(errors, values, free, unknowns) {
-    const at = errors(values), slopes = free.map((i) => errors(values.map((v, j) => j === i ? v + STEPS[i] : v)).map((v, n) => (v - at[n]) / STEPS[i])), dot = (x, y) => x.reduce((sum, v, i) => sum + v * y[i], 0), variance = dot(at, at) / Math.max(1, at.length - unknowns), others = [];
+    const at = errors(values), slopes = free.map((i) => errors(values.map((v, j) => j === i ? v + SOLVE.probe[i] : v)).map((v, n) => (v - at[n]) / SOLVE.probe[i])), dot = (x, y) => x.reduce((sum, v, i) => sum + v * y[i], 0), variance = dot(at, at) / Math.max(1, at.length - unknowns), others = [];
     for (const s of slopes.slice(1)) others.push(others.reduce((r, o) => r.map((v, i) => v - dot(r, o) / dot(o, o) * o[i]), s));
     const own = others.reduce((r, o) => r.map((v, i) => v - dot(r, o) / dot(o, o) * o[i]), slopes[0]);
     return Math.sqrt(variance / dot(own, own));
@@ -563,6 +624,10 @@ var CameraPointer = (() => {
       this.side = null;
       this.last = null;
     }
+    // The camera is not seen any more
+    pause() {
+      this.side = this.last = null;
+    }
     // Sides that still need images
     get missing() {
       return SIDES.filter((s) => this.sides[s] < LENS.minSide);
@@ -576,7 +641,7 @@ var CameraPointer = (() => {
       this.last = found && aim ? { x: aim.x, y: aim.y, at: now } : null;
       this.side = found ? sideOf(standAngle(found.pose)) : null;
       if (!before || !this.last) return null;
-      const speed = Math.hypot(aim.x - before.x, aim.y - before.y) * mmPerPixel / ((now - before.at) / 1e3);
+      const speed = Math.hypot(aim.x - before.x, aim.y - before.y) * mmPerPixel / ((now - before.at) / SECOND);
       if (!(speed <= LENS.maxSpeed)) return null;
       const view = viewAngle(found.pose);
       if (this.frames.some((f) => Math.hypot(f.view[0] - view[0], f.view[1] - view[1]) < LENS.minStep)) return null;
@@ -592,37 +657,40 @@ var CameraPointer = (() => {
   // src/camera/exposure.js
   var STEPS_PER_MS = 10;
   var AUTOMATIC = "continuous";
-  var LEFT_STEPS = 2;
+  var MANUAL = "manual";
+  var ROUNDING = 2;
+  var timeFor = (range, ms) => Math.min(range.max, Math.max(range.min, ms * STEPS_PER_MS));
+  var isTime = (range, time, set) => Math.abs(time - set) <= Math.max(ROUNDING, range.step || 0);
   function exposureOf(track, ms) {
-    const { exposureMode, exposureTime } = track.getSettings ? track.getSettings() : {}, modes = track.getCapabilities && track.getCapabilities().exposureMode || [];
-    if (!exposureMode) return null;
-    const left = exposureMode === "manual" && Math.abs(exposureTime - ms * STEPS_PER_MS) <= LEFT_STEPS && modes.includes(AUTOMATIC);
+    const { exposureMode, exposureTime } = track.getSettings ? track.getSettings() : {}, { exposureMode: modes = [], exposureTime: range } = track.getCapabilities && track.getCapabilities() || {};
+    if (!exposureMode) return range && modes.includes(MANUAL) && modes.includes(AUTOMATIC) ? { exposureMode: AUTOMATIC } : null;
+    const left = exposureMode === MANUAL && range && isTime(range, exposureTime, timeFor(range, ms)) && modes.includes(AUTOMATIC);
     return left ? { exposureMode: AUTOMATIC } : { exposureMode, exposureTime };
   }
   async function restoreExposure(track, before) {
     if (!before) return;
     const { exposureMode, exposureTime } = before;
     try {
-      await track.applyConstraints({ advanced: [{ exposureMode, ...exposureMode === "manual" && exposureTime ? { exposureTime } : {} }] });
+      await track.applyConstraints({ advanced: [{ exposureMode, ...exposureMode === MANUAL && exposureTime ? { exposureTime } : {} }] });
     } catch {
     }
   }
   async function fixExposure(track, ms, wanted = () => true) {
     const can = track.getCapabilities ? track.getCapabilities() : {}, range = can.exposureTime;
-    if (!can.exposureMode || !can.exposureMode.includes("manual") || !range) return { result: "unsupported" };
+    if (!can.exposureMode || !can.exposureMode.includes(MANUAL) || !range) return { result: "unsupported" };
     const before = exposureOf(track, ms), refused = async () => {
       if (wanted()) await restoreExposure(track, before);
       return { result: "refused" };
     };
-    const time = Math.min(range.max, Math.max(range.min, ms * STEPS_PER_MS));
+    const time = timeFor(range, ms);
     try {
-      await track.applyConstraints({ advanced: [{ exposureMode: "manual" }] });
+      await track.applyConstraints({ advanced: [{ exposureMode: MANUAL }] });
       if (!wanted()) return refused();
-      await track.applyConstraints({ advanced: [{ exposureMode: "manual", exposureTime: time }] });
+      await track.applyConstraints({ advanced: [{ exposureMode: MANUAL, exposureTime: time }] });
     } catch {
       return refused();
     }
-    const now = track.getSettings(), applied = now.exposureMode === "manual" && Math.abs(now.exposureTime - time) <= Math.max(1, range.step || 1);
+    const now = track.getSettings(), applied = now.exposureMode === MANUAL && isTime(range, now.exposureTime, time);
     return applied ? { result: "fixed", ms: now.exposureTime / STEPS_PER_MS } : refused();
   }
 
@@ -643,6 +711,7 @@ var CameraPointer = (() => {
 
   // src/camera/camera.js
   var stopTracks = (stream) => stream.getTracks().forEach((t) => t.stop());
+  var releasing = null;
   var Camera = class {
     constructor({ deviceId, exposureMs = CAMERA.exposureMs } = {}) {
       this.deviceId = deviceId;
@@ -654,14 +723,19 @@ var CameraPointer = (() => {
     }
     /* onImage(image, now) is called for every new image. image.pixels() reads it at once, which blocks the page for some milliseconds,
        image.bitmap() returns a promise of an ImageBitmap that a worker can read instead.
+       onOpen() is called once the camera is on and its first image is awaited.
        Situation                                               start()      Afterwards
        camera delivers                                         resolves     onImage for every image
        no camera, no permission, video does not play           rejects      camera off
+       camera is on but delivers no image                      may wait     camera on, onOpen was called
+       camera does not answer to the exposure setting          resolves     as usual, after CAMERA.fixMs, see fix()
        stop() before start() is done                           resolves     camera off, also when a later step fails
        stop() and a new start() while the first one waits      resolves     only the camera of the new start is on
+       start() right after stop()                              resolves     as usual, at most CAMERA.restoreMs after the last stop()
        camera unplugged or permission withdrawn, also while    resolves     camera off, onEnd once
        it starts */
     async start(onImage, onEnd = () => {
+    }, onOpen = () => {
     }) {
       const run = ++this.run, current = () => run === this.run;
       try {
@@ -669,6 +743,8 @@ var CameraPointer = (() => {
           throw Object.assign(new Error("camera-pointer: the browser gives no camera, the page needs https or localhost"), {
             name: "NotSupportedError"
           });
+        while (releasing) await releasing;
+        if (!current()) return;
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
@@ -691,22 +767,42 @@ var CameraPointer = (() => {
         });
         if (this.exposureMs) {
           this.before = exposureOf(track, this.exposureMs);
-          const { result } = await fixExposure(track, this.exposureMs, current);
+          await this.fix(track, current);
           if (!current()) return;
-          this.exposure = result === "fixed" ? "fixed" : "auto";
-          if (result !== "fixed") this.before = null;
         }
         const v = this.video = document.createElement("video");
         v.muted = v.playsInline = true;
         v.srcObject = stream;
         v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none";
         document.body.append(v);
+        onOpen();
         await v.play();
         if (current()) this.watch(run, onImage);
       } catch (e) {
         if (!current()) return;
         this.stop();
         throw e;
+      }
+    }
+    /* Fixes the exposure, but waits for CAMERA.fixMs at most. current: false once the camera was stopped
+       The camera answers                 exposure                              stop() sets it back, trying for CAMERA.restoreMs at most
+       in time, fixed                     'fixed'                               yes
+       in time, refused or unsupported    'auto'                                no, fixExposure has done it
+       too late, fixed                    'auto' at first, then 'fixed'         yes
+       too late, refused                  'auto'                                until the answer, afterwards no, as above
+       never                              'auto'                                yes, it may still have taken the setting
+       after stop()                       'auto', a new start is not touched    has tried it already */
+    async fix(track, current) {
+      let limit;
+      const late = new Promise((done) => limit = setTimeout(done, CAMERA.fixMs)), fixed = fixExposure(track, this.exposureMs, current).then(({ result }) => {
+        if (!current()) return;
+        this.exposure = result === "fixed" ? "fixed" : "auto";
+        if (result !== "fixed") this.before = null;
+      });
+      try {
+        await Promise.race([fixed, late]);
+      } finally {
+        clearTimeout(limit);
       }
     }
     watch(run, onImage) {
@@ -741,7 +837,10 @@ var CameraPointer = (() => {
       const { stream } = this;
       if (stream && this.before) {
         const late = new Promise((done) => setTimeout(done, CAMERA.restoreMs));
-        Promise.race([this.restore(), late]).then(() => stopTracks(stream));
+        const off = Promise.race([this.restore(), late]).then(() => stopTracks(stream)), all = Promise.all([releasing, off]).then(() => {
+          if (releasing === all) releasing = null;
+        });
+        releasing = all;
       } else if (stream) stopTracks(stream);
       if (this.video) this.video.remove();
       this.stream = this.video = this.before = null;
@@ -765,12 +864,12 @@ var CameraPointer = (() => {
     }
     // Marks that are not drawn cannot be found: keep the level, and count the time without them anew. now in ms
     rest(now) {
-      this.okAt = now / 1e3;
+      this.okAt = now / SECOND;
       this.okSince = null;
     }
     // now in ms
     update(state, light, glare, now) {
-      const K = BRIGHTNESS, last = K.levels.length - 1, s = now / 1e3;
+      const K = BRIGHTNESS, last = K.levels.length - 1, s = now / SECOND;
       let next = this.step;
       if (this.okAt === -Infinity) this.okAt = s;
       if (state === "ok") {
@@ -791,8 +890,9 @@ var CameraPointer = (() => {
       this.changedAt = s;
     }
   };
+  var grayValue = (level) => Math.round(255 * level ** (1 / BRIGHTNESS.gamma));
   function grayOf(level) {
-    const v = Math.round(255 * level ** (1 / BRIGHTNESS.gamma));
+    const v = grayValue(level);
     return `rgb(${v}, ${v}, ${v})`;
   }
 
@@ -813,6 +913,7 @@ var CameraPointer = (() => {
   // src/detect/edges.js
   var EDGES = 4;
   var [ACROSS, DOWN, END_ACROSS, END_DOWN] = [0, 1, 2, 3];
+  var STEP = TRACK.scanStep;
   var OUTER = [ACROSS, DOWN];
   var ENDS = [END_ACROSS, END_DOWN];
   function edgePoints(marks) {
@@ -840,7 +941,7 @@ var CameraPointer = (() => {
   }
   function edgeOffset(at, reach, band, white, end) {
     let best = null;
-    for (let r = reach, before = at(reach + 0.5); r >= -reach; r -= 0.5) {
+    for (let r = reach, before = at(reach + STEP); r >= -reach; r -= STEP) {
       const v = at(r);
       if (v >= white && before < white) {
         const q = refine(at, r, band, end);
@@ -852,25 +953,25 @@ var CameraPointer = (() => {
   }
   function refine(at, r, band, end) {
     let low = 256, peak = at(r);
-    for (let q2 = r + 0.5; q2 <= r + band; q2 += 0.5) low = Math.min(low, at(q2) || 0);
-    for (let q2 = r - 0.5; q2 >= r - band; q2 -= 0.5) peak = Math.max(peak, at(q2) || 0);
+    for (let q2 = r + STEP; q2 <= r + band; q2 += STEP) low = Math.min(low, at(q2) || 0);
+    for (let q2 = r - STEP; q2 >= r - band; q2 -= STEP) peak = Math.max(peak, at(q2) || 0);
     if (peak - low < IMAGE.edgeContrast) return null;
     const half = (peak + low) / 2;
     let q = r + band, outer = at(q);
     while (q > r - band) {
-      const inner = at(q - 0.5);
+      const inner = at(q - STEP);
       if (inner >= half && outer < half) {
-        q -= 0.5 * (half - outer) / (inner - outer);
+        q -= STEP * (half - outer) / (inner - outer);
         break;
       }
-      q -= 0.5;
+      q -= STEP;
       outer = inner;
     }
     if (end) return q;
-    let e = q - 0.5;
-    while (e > q - band * TRACK.bandMax - 2 && at(e) >= half) e -= 0.5;
+    let e = q - STEP;
+    while (e > q - band * TRACK.bandMax - TRACK.bandBeyond && at(e) >= half) e -= STEP;
     const width = q - e;
-    return width > band * TRACK.bandMin - 1 && width < band * TRACK.bandMax + 1.5 ? q : null;
+    return width > band * TRACK.bandMin - TRACK.bandLess && width < band * TRACK.bandMax + TRACK.bandMore ? q : null;
   }
 
   // src/detect/layout.js
@@ -907,8 +1008,6 @@ var CameraPointer = (() => {
   }
 
   // src/detect/finder.js
-  var NO_SKEW2 = [0, 0];
-  var median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
   var PLACES = [
     [0, 1, 3],
     [1, 0, 2],
@@ -927,6 +1026,7 @@ var CameraPointer = (() => {
     }
     reset() {
       this.pose = this.older = this.bend = this.skew = null;
+      this.guess = null;
       this.lastAt = -Infinity;
       this.white = 255;
       this.fresh = this.recent = false;
@@ -947,7 +1047,7 @@ var CameraPointer = (() => {
         this.reset();
         this.key = layout.key;
       }
-      const age = (now - this.lastAt) / 1e3, known = this.pose !== null && age < POSE.rememberFor;
+      const age = (now - this.lastAt) / SECOND, known = this.pose !== null && age < POSE.rememberFor;
       this.fresh = known && age < POSE.freshFor;
       this.recent = known && age < POSE.recentFor;
       let hit = null;
@@ -961,13 +1061,15 @@ var CameraPointer = (() => {
         this.older = null;
         return null;
       }
+      this.guess = hit.pose[6];
       hit = this.learnBend(hit);
-      this.older = known ? this.pose : null;
+      this.older = this.fresh ? this.pose : null;
       this.pose = hit.pose;
       this.skew = hit.skew;
       this.lastAt = now;
       this.state = "ok";
       this.light = this.brightness(hit);
+      if (this.light !== null) this.white = Math.min(this.white, this.light);
       return { pose: hit.pose, skew: hit.skew, error: hit.error, count: hit.count, light: this.light, gray: this.g, cam: this.cam };
     }
     skewNow() {
@@ -978,13 +1080,13 @@ var CameraPointer = (() => {
     }
     bendNow() {
       const { bend } = this.layout;
-      return bend !== null ? bend : this.bend !== null ? this.bend : POSE.bendStart;
+      return bend ?? this.bend ?? this.guess ?? POSE.bendStart;
     }
     solve(residuals, start, bend, skew, pull = 0) {
       return solvePose(residuals, { halfWidth: this.layout.half.x, cam: this.cam, start, bend, skew, pull });
     }
     project(pose, skew) {
-      return skewed(projector(pose, this.cam, this.layout.half.x), this.cam, skew || NO_SKEW2);
+      return skewed(projector(pose, this.cam, this.layout.half.x), this.cam, skew || NO_SKEW);
     }
     // Without a known curve it is estimated from all marks and smoothed
     learnBend(hit) {
@@ -1002,7 +1104,7 @@ var CameraPointer = (() => {
     }
     // Measures the edges around the expected pose with shorter and shorter distances. null when the result is not convincing
     track(guess, reaches, skew) {
-      const { marks, half } = this.layout, { g, w, h } = this, all = edgePoints(marks), step = half.x * 0.02, band = marks[0].band, groups = marks.length * EDGES, inImage = (p) => p.x > TRACK.border && p.y > TRACK.border && p.x < w - TRACK.border - 1 && p.y < h - TRACK.border - 1;
+      const { marks, half } = this.layout, { g, w, h } = this, all = edgePoints(marks), step = half.x * TRACK.normalStep, band = marks[0].band, groups = marks.length * EDGES, inImage = (p) => p.x > TRACK.border && p.y > TRACK.border && p.x < w - TRACK.border - 1 && p.y < h - TRACK.border - 1;
       let fit = { pose: guess, skew }, points = [], inside = [];
       for (const [pass, distanceNow] of reaches.entries()) {
         const project = this.project(fit.pose, fit.skew), seen = Array.from({ length: groups }, () => []), reach = distanceNow * this.unit;
@@ -1029,7 +1131,7 @@ var CameraPointer = (() => {
         });
         if (!OUTER.every((e) => points.some((list, i) => i % EDGES === e && list.length))) return null;
         const rows = new Set(points.flatMap((list, i) => list.length ? [marks[Math.floor(i / EDGES)].sy] : []));
-        fit = this.solve(edgeResiduals(points.flat()), fit.pose, this.bendNow(), rows.size > 1 ? fit.skew || NO_SKEW2 : null, POSE.pull);
+        fit = this.solve(edgeResiduals(points.flat()), fit.pose, this.bendNow(), rows.size > 1 ? fit.skew || NO_SKEW : null, POSE.pull);
         if (!fit) return null;
       }
       const has = (i) => points[i].length > 0, due = (i) => inside[i] > 0, found = marks.map((_, k) => OUTER.every((e) => has(k * EDGES + e)) && ENDS.every((e) => !due(k * EDGES + e) || has(k * EDGES + e))), count = found.filter(Boolean).length, missing = found.filter(
@@ -1101,7 +1203,8 @@ var CameraPointer = (() => {
     }
     // Two different marks give a pose without prior knowledge and go first. With a known pose a single one is enough
     match(found, known) {
-      const hit = this.combine(found.filter((c) => !c.edge));
+      const { guess } = this, hit = this.combine(found.filter((c) => !c.edge));
+      this.guess = guess;
       if (hit || !known) return hit;
       for (const [i, c] of found.slice(0, SEARCH.maxMoves).entries()) {
         if (i && this.late()) return null;
@@ -1125,15 +1228,16 @@ var CameraPointer = (() => {
     }
     // Pose from two different marks. The others join when they are where the pose expects them
     combine(found) {
-      const { marks } = this.layout, limit = POSE.maxError * this.unit;
+      const { marks } = this.layout, limit = POSE.maxError * this.unit, { guess } = this, unknown = this.layout.bend === null && this.bend === null;
       let best = null, tries = 0;
       for (const a of found)
         for (const b of found) {
           if (a.kind >= b.kind || ratio(a.arm, b.arm) > SEARCH.armRatio || ++tries > SEARCH.maxPairs) continue;
           if (tries > 1 && this.late()) return best;
+          this.guess = guess;
           const used = [a, b], across = marks[a.kind].sy !== marks[b.kind].sy;
-          let fit = this.solve(pointResiduals(used.flatMap((c) => this.pairs(c))), this.roughPose(a), this.bendNow(), across ? NO_SKEW2 : null);
-          if (!fit || fit.error > limit * 2) continue;
+          let fit = this.solve(pointResiduals(used.flatMap((c) => this.pairs(c))), this.roughPose(a), this.bendNow(), across ? NO_SKEW : null);
+          if (!fit || fit.error > limit * SEARCH.roughError) continue;
           const project = this.project(fit.pose, fit.skew);
           marks.forEach((m, kind) => {
             if (kind === a.kind || kind === b.kind) return;
@@ -1141,7 +1245,14 @@ var CameraPointer = (() => {
             if (near.length) used.push(near.reduce((p, q) => distance(q.points[0], at) < distance(p.points[0], at) ? q : p));
           });
           if (used.length > 2)
-            fit = this.solve(pointResiduals(used.flatMap((c) => this.pairs(c))), fit.pose, this.bendNow(), fit.skew || NO_SKEW2) || fit;
+            fit = this.solve(pointResiduals(used.flatMap((c) => this.pairs(c))), fit.pose, this.bendNow(), fit.skew || NO_SKEW) || fit;
+          if (unknown && used.length >= POSE.bendMarks) {
+            const free = this.solve(pointResiduals(used.flatMap((c) => this.pairs(c))), fit.pose, null, fit.skew || NO_SKEW);
+            if (free) {
+              fit = free;
+              this.guess = free.pose[6];
+            }
+          }
           const hit = this.track(fit.pose, TRACK.reachFound, fit.skew);
           if (!hit || hit.count < SEARCH.minMarks) continue;
           if (!best || hit.count > best.count || hit.count === best.count && hit.error < best.error) best = hit;
@@ -1166,12 +1277,12 @@ var CameraPointer = (() => {
   function aimOf(found, layout, center = { x: 0.5, y: 0.5 }) {
     const { pose, cam } = found, p = lookAt(pose, cam, layout.half.x, { x: center.x * cam.cx * 2, y: center.y * cam.cy * 2 });
     if (!p) return null;
-    const project = projector(pose, cam, layout.half.x), a = project(-layout.half.x * 0.05, 0), b = project(layout.half.x * 0.05, 0);
+    const project = projector(pose, cam, layout.half.x), a = project(-layout.half.x * POSE.rollStep, 0), b = project(layout.half.x * POSE.rollStep, 0);
     return { ...p, roll: Math.atan2(b.y - a.y, b.x - a.x) };
   }
 
   // src/detect/spawn.js
-  var SOURCE = '(()=>{function et(i){let t=null;return(n,r,e)=>{if(!t||t.canvas.width!==r||t.canvas.height!==e){let o=i();o.width=r,o.height=e,t=o.getContext("2d",{willReadFrequently:!0})}return t.drawImage(n,0,0),{data:t.getImageData(0,0,r,e).data,w:r,h:e}}}function nt(i,t,n,r,e){let o=performance.now(),s=i.detect(t,n,r);return s&&!e&&delete s.gray,{found:s,state:i.state,light:i.light,glare:i.glare,bend:i.bendNow(),ms:performance.now()-o}}var st={arm:.2,inset:.062,band:.022},j={searchWidth:640,thresholds:[.5,.35,.65,.8,.9],rangeLow:.02,rangeHigh:.9995,contrastMin:40,glare:250,edgeContrast:24},w={samples:14,ends:[.3,.5,.7],span:[.04,.96],reach:[40,14,5],reachFound:[24,10,5],border:3,white:.5,bandMin:.5,bandMax:1.7,share:.5,minPoints:3,outlier:.35,outlierMin:1.5},v={minArea:8,areaRatio:1.8,armRatio:1.8,openMin:.95,openMax:2.2,probes:[.25,.5,.75],edgeProbes:[.1,.2,.3],probeLight:.7,cornerIn:2,matchReach:.5,maxCandidates:24,maxPairs:80,maxMoves:6,minMarks:2,budgetMs:14,goodError:1},E={rounds:25,maxError:2.2,pull:.05,skewPull:.1,bendStart:.1,bendMax:.9,bendFlat:1e-6,bendSmall:.03,bendRate:.15,bendMarks:4,facing:.5,recentFor:3,freshFor:.5,rememberFor:60,depthJump:1.4,rollJump:.5,soloDepth:1.15,soloTurn:.25,soloError:1.4};var rt={minFrames:12,minSpread:25,minStep:4,side:10,minSide:2,minDots:9,maxSpeed:60,fov:[35,120],k1Max:.4,maxError:.8,maxSigma:1,poseRounds:12,rounds:15},At={radius:.011,clear:4,ring:2.6,maxOff:2.3,minDue:2,good:.6,places:[...[-.675,.675].flatMap(i=>[-.588,-.245,.245,.588].map(t=>[t,i])),...[-.386,.386].flatMap(i=>[-.823,.823].map(t=>[t,i])),...[-.411,0,.411].map(i=>[i,0])]};for(let i of[st,rt,rt.fov])Object.freeze(i);var C=(i,t)=>Math.hypot(i.x-t.x,i.y-t.y),D=(i,t)=>i>t?i/t:t/i;function _([i,t,n]){let r=Math.hypot(i,t,n);if(r<1e-9)return[1,-n,t,n,1,-i,-t,i,1];let e=i/r,o=t/r,s=n/r,l=Math.sin(r),u=Math.cos(r),f=1-u;return[u+e*e*f,e*o*f-s*l,e*s*f+o*l,o*e*f+s*l,u+o*o*f,o*s*f-e*l,s*e*f-o*l,s*o*f+e*l,u+s*s*f]}function z(i,t,n){let r=_(i),e=i[6]/n,o=t.k1||0;return(s,l)=>{let u=s*e,f=Math.abs(u)<1e-6,h=f?s:Math.sin(u)/e,p=f?-s*u/2:-(1-Math.cos(u))/e,m=r[6]*h+r[7]*l+r[8]*p+i[5],y=(r[0]*h+r[1]*l+r[2]*p+i[3])/m,a=(r[3]*h+r[4]*l+r[5]*p+i[4])/m,c=1+o*(y*y+a*a);return{x:t.cx+t.f*y*c,y:t.cy+t.f*a*c}}}function H(i,t,[n,r]){return(e,o)=>{let s=i(e,o),l=(s.y-t.cy)/(2*t.cy);return{x:s.x+n*l,y:s.y+r*l}}}function mt(i,t,n,r,e,o=()=>{}){let s=m=>m.reduce((y,a)=>y+a*a,0),l=r.length,u=[...t],f=i(u),h=s(f),p=.001;for(let m=0;m<e;m++){let y=r.map(x=>{let k=[...u];return k[x]+=n[x]*.01,i(k).map((M,R)=>(M-f[R])/.01)}),a=y.map((x,k)=>[...y.map((M,R)=>x.reduce((N,A,I)=>N+A*M[I],0)*(k===R?1+p:1)),-x.reduce((M,R,N)=>M+R*f[N],0)]);for(let x=0;x<l;x++){let k=x;for(let M=x+1;M<l;M++)Math.abs(a[M][x])>Math.abs(a[k][x])&&(k=M);if([a[x],a[k]]=[a[k],a[x]],!(Math.abs(a[x][x])>1e-12))return null;for(let M=0;M<l;M++)if(M!==x){let R=a[M][x]/a[x][x];for(let N=x;N<=l;N++)a[M][N]-=R*a[x][N]}}let c=[...u];r.forEach((x,k)=>c[x]+=a[k][l]/a[k][k]*n[x]),o(c);let d=i(c),g=s(d);if(g<h){let x=h-g;if(u=c,f=d,h=g,p=Math.max(1e-9,p/5),x<1e-7*(1+h))break}else if(p*=8,p>1e6)break}return{values:u,error:Math.sqrt(h/f.length)}}function ot(i,{halfWidth:t,cam:n,start:r,bend:e,rounds:o=E.rounds,skew:s=null,pull:l=0}){let u=t*.01,f=[.01,.01,.01,u,u,u,.01,1,1],h=[...r.slice(0,6),e===null?r[6]:e,...s||[]],p=[0,1,2,3,4,5,...e===null?[6]:[],...s?[7,8]:[]],m=d=>{let g=z(d,n,t);return i(s?H(g,n,[d[7],d[8]]):g)},y=d=>[...l?[0,1,2,3,4,5].map(g=>l*(d[g]-r[g])/f[g]):[],...s?[d[7]*E.skewPull,d[8]*E.skewPull]:[]],a=mt(d=>[...m(d),...y(d)],h,f,p,o,d=>d[6]=Math.min(E.bendMax,Math.max(0,d[6])));if(!a||!a.values.every(Number.isFinite)||!(a.values[5]>0))return null;let c=m(a.values);return{pose:a.values.slice(0,7),skew:s?a.values.slice(7):null,error:Math.sqrt(c.reduce((d,g)=>d+g*g,0)/c.length)}}var W=i=>t=>i.flatMap(({m:n,s:r})=>{let e=t(n.x,n.y);return[e.x-r.x,e.y-r.y]}),Y=i=>t=>i.map(n=>{let r=t(n.x,n.y);return(r.x-n.px)*n.nx+(r.y-n.py)*n.ny-n.r});var O=4,[it,at,lt,ht]=[0,1,2,3],B=[it,at],K=[lt,ht];function ut(i){let[t,n]=w.span,r=Array.from({length:w.samples},(e,o)=>t+(n-t)*o/(w.samples-1));return i.flatMap((e,o)=>[...r.map(s=>({group:o*O+it,end:!1,x:e.x-e.sx*e.ax*s,y:e.y,ox:0,oy:e.sy})),...r.map(s=>({group:o*O+at,end:!1,x:e.x,y:e.y-e.sy*e.ay*s,ox:e.sx,oy:0})),...w.ends.map(s=>({group:o*O+lt,end:!0,x:e.x-e.sx*e.ax,y:e.y-e.sy*e.band*s,ox:-e.sx,oy:0})),...w.ends.map(s=>({group:o*O+ht,end:!0,x:e.x-e.sx*e.band*s,y:e.y-e.sy*e.ay,ox:0,oy:-e.sy}))])}function ct(i,t,n,r,e){let o=null;for(let s=t,l=i(t+.5);s>=-t;s-=.5){let u=i(s);if(u>=r&&l<r){let f=gt(i,s,n,e);f!==null&&(o===null||Math.abs(f)<Math.abs(o))&&(o=f)}l=u}return o}function gt(i,t,n,r){let e=256,o=i(t);for(let p=t+.5;p<=t+n;p+=.5)e=Math.min(e,i(p)||0);for(let p=t-.5;p>=t-n;p-=.5)o=Math.max(o,i(p)||0);if(o-e<j.edgeContrast)return null;let s=(o+e)/2,l=t+n,u=i(l);for(;l>t-n;){let p=i(l-.5);if(p>=s&&u<s){l-=.5*(s-u)/(p-u);break}l-=.5,u=p}if(r)return l;let f=l-.5;for(;f>l-n*w.bandMax-2&&i(f)>=s;)f-=.5;let h=l-f;return h>n*w.bandMin-1&&h<n*w.bandMax+1.5?l:null}function ft({data:i,w:t,h:n}){let r=t*n,e=new Uint8Array(r);for(let o=0,s=0;o<r;o++,s+=4)e[o]=i[s]*77+i[s+1]*150+i[s+2]*29>>8;return e}function L(i,t,n,r,e){if(!(r>=0&&e>=0&&r<t-1&&e<n-1))return NaN;let o=Math.floor(r),s=Math.floor(e),l=r-o,u=e-s,f=s*t+o;return(i[f]*(1-l)+i[f+1]*l)*(1-u)+(i[f+t]*(1-l)+i[f+t+1]*l)*u}function pt(i,t,n){let r=Math.max(1,Math.round(t/j.searchWidth)),e=Math.floor(t/r),o=Math.floor(n/r),s=new Uint8Array(e*o),l=new Int32Array(256),u=r*r;for(let y=0,a=0;y<o;y++)for(let c=0;c<e;c++,a++){let d=0;for(let g=0;g<r;g++)for(let x=0;x<r;x++)d+=i[(y*r+g)*t+c*r+x];s[a]=Math.floor(d/u),l[s[a]]++}let f=y=>{let a=0,c=0;for(;c<255&&(a+=l[c])<y*s.length;)c++;return c},h=f(j.rangeLow),p=f(j.rangeHigh),m=0;for(let y=j.glare;y<l.length;y++)m+=l[y];return{s,sw:e,sh:o,step:r,lo:h,hi:p,glare:m/s.length,state:p-h>=j.contrastMin?null:p>=j.glare?"bright":"dark",up:y=>({x:(y.x+.5)*r-.5,y:(y.y+.5)*r-.5})}}function xt({s:i,sw:t,sh:n},r,e){let o=new Int32Array(t*n),s=new Int32Array(t*n+1),l=h=>{for(;s[h]!==h;)h=s[h]=s[s[h]];return h},u=1;for(let h=0,p=0;h<n;h++)for(let m=0;m<t;m++,p++){if(i[p]<r)continue;let y=m?o[p-1]:0,a=h?o[p-t]:0;if(y&&a&&y!==a){let c=l(y),d=l(a);o[p]=Math.min(c,d),s[Math.max(c,d)]=o[p]}else y||a?o[p]=y||a:(s[u]=u,o[p]=u++)}let f=new Map;for(let h=0,p=0;h<n;h++)for(let m=0;m<t;m++,p++){if(!o[p])continue;let y=l(o[p]),a=f.get(y);a||f.set(y,a={n:0,x0:t,x1:0,y0:n,y1:0,best:[1/0,-1/0,-1/0,1/0],q:[null,null,null,null]}),a.n++,a.x0=Math.min(a.x0,m),a.x1=Math.max(a.x1,m),a.y0=Math.min(a.y0,h),a.y1=h;let c=m+h,d=m-h;c<a.best[0]&&([a.best[0],a.q[0]]=[c,{x:m,y:h}]),d>a.best[1]&&([a.best[1],a.q[1]]=[d,{x:m,y:h}]),c>a.best[2]&&([a.best[2],a.q[2]]=[c,{x:m,y:h}]),d<a.best[3]&&([a.best[3],a.q[3]]=[d,{x:m,y:h}])}return[...f.values()].filter(h=>h.x1-h.x0>=e&&h.y1-h.y0>=e*.5).map(({n:h,x0:p,x1:m,y0:y,y1:a,q:c})=>({n:h,q:c,edge:!p||!y||m===t-1||a===n-1}))}function dt(i,t=0){return[{x:i.x-i.sx*i.ax/2,y:i.y-i.sy*i.band/2,hx:i.ax/2+t,hy:i.band/2+t},{x:i.x-i.sx*i.band/2,y:i.y-i.sy*i.ay/2,hx:i.band/2+t,hy:i.ay/2+t}]}var J=[0,0],yt=i=>[...i].sort((t,n)=>t-n)[i.length>>1],bt=[[0,1,3],[1,0,2],[2,3,1],[3,2,0]],U=class{constructor(){this.key="",this.state="none",this.glare=0,this.light=null,this.level=0,this.spin=0,this.reset()}reset(){this.pose=this.older=this.bend=this.skew=null,this.lastAt=-1/0,this.white=255,this.fresh=this.recent=!1}detect(t,n,r){let{w:e,h:o}=t;this.g=ft(t),this.w=e,this.h=o,this.layout=n,this.cam={f:n.focal*e,cx:e/2,cy:o/2,k1:n.k1||0},this.unit=e/1280,this.startedAt=performance.now(),n.key!==this.key&&(this.reset(),this.key=n.key);let s=(r-this.lastAt)/1e3,l=this.pose!==null&&s<E.rememberFor;this.fresh=l&&s<E.freshFor,this.recent=l&&s<E.recentFor;let u=null;if(this.recent){let f=this.older?this.pose.map((h,p)=>p<6?2*h-this.older[p]:h):this.pose;u=this.track(f,w.reach,this.skewNow())||this.older&&this.track(this.pose,w.reach,this.skewNow())}return u||(u=this.search(l)),u?(u=this.learnBend(u),this.older=l?this.pose:null,this.pose=u.pose,this.skew=u.skew,this.lastAt=r,this.state="ok",this.light=this.brightness(u),{pose:u.pose,skew:u.skew,error:u.error,count:u.count,light:this.light,gray:this.g,cam:this.cam}):(l||(this.pose=null),this.older=null,null)}skewNow(){return this.fresh?this.skew:null}late(){return performance.now()-this.startedAt>v.budgetMs}bendNow(){let{bend:t}=this.layout;return t!==null?t:this.bend!==null?this.bend:E.bendStart}solve(t,n,r,e,o=0){return ot(t,{halfWidth:this.layout.half.x,cam:this.cam,start:n,bend:r,skew:e,pull:o})}project(t,n){return H(z(t,this.cam,this.layout.half.x),this.cam,n||J)}learnBend(t){if(this.layout.bend!==null||t.count<E.bendMarks)return t;let n=Y(t.points),r=this.solve(n,t.pose,null,t.skew,E.pull);if(!r)return t;this.bend=this.bend===null?r.pose[6]:this.bend+(r.pose[6]-this.bend)*E.bendRate;let e=this.solve(n,r.pose,this.bend,t.skew,E.pull);return e?{...t,...e}:t}brightness({pose:t,skew:n}){let r=this.project(t,n),e=this.layout.marks.flatMap(o=>dt(o)).map(o=>r(o.x,o.y)).map(o=>L(this.g,this.w,this.h,o.x,o.y)).filter(o=>!Number.isNaN(o));return e.length?yt(e):null}track(t,n,r){let{marks:e,half:o}=this.layout,{g:s,w:l,h:u}=this,f=ut(e),h=o.x*.02,p=e[0].band,m=e.length*O,y=A=>A.x>w.border&&A.y>w.border&&A.x<l-w.border-1&&A.y<u-w.border-1,a={pose:t,skew:r},c=[],d=[];for(let[A,I]of n.entries()){let P=this.project(a.pose,a.skew),T=Array.from({length:m},()=>[]),q=I*this.unit;d=new Array(m).fill(0);for(let b of f){if(b.end&&!A&&n===w.reach)continue;let S=P(b.x,b.y);if(!y(S))continue;let F=P(b.x+b.ox*h,b.y+b.oy*h),G=P(b.x-b.ox*p,b.y-b.oy*p),Z=C(S,F),Q=(F.x-S.x)/Z,V=(F.y-S.y)/Z;d[b.group]++;let $=ct(tt=>L(s,l,u,S.x+Q*tt,S.y+V*tt),q,Math.max(2,C(S,G)),this.white*w.white,b.end);$!==null&&T[b.group].push({x:b.x,y:b.y,px:S.x,py:S.y,nx:Q,ny:V,r:$})}if(c=T.map((b,S)=>{if(!b.length||b.length<Math.min(w.minPoints,d[S])||b.length<d[S]*w.share)return[];let F=yt(b.map(G=>G.r));return b.filter(G=>Math.abs(G.r-F)<Math.max(w.outlierMin,q*w.outlier))}),!B.every(b=>c.some((S,F)=>F%O===b&&S.length)))return null;let X=new Set(c.flatMap((b,S)=>b.length?[e[Math.floor(S/O)].sy]:[]));if(a=this.solve(Y(c.flat()),a.pose,this.bendNow(),X.size>1?a.skew||J:null,E.pull),!a)return null}let g=A=>c[A].length>0,x=A=>d[A]>0,k=e.map((A,I)=>B.every(P=>g(I*O+P))&&K.every(P=>!x(I*O+P)||g(I*O+P))),M=k.filter(Boolean).length,R=k.filter((A,I)=>!A&&B.every(P=>d[I*O+P]===w.samples)&&K.every(P=>d[I*O+P]===w.ends.length)).length,N=M===1&&K.every(A=>g(k.indexOf(!0)*O+A));return a.error>=E.maxError*this.unit||R>M/2||!(M>1||N)||!this.plausible(a.pose)||M===1&&!this.plausibleAlone(a)?null:{...a,count:M,points:c.flat()}}plausible(t){return _(t)[8]<E.facing?!1:!this.fresh||D(t[5],this.pose[5])<E.depthJump&&Math.abs(t[2]-this.pose[2])<E.rollJump}plausibleAlone({pose:t,error:n}){return n>E.soloError*this.unit?!1:!this.fresh||D(t[5],this.pose[5])<E.soloDepth&&Math.hypot(t[0]-this.pose[0],t[1]-this.pose[1])<E.soloTurn}search(t){let n=j.thresholds,r=pt(this.g,this.w,this.h);if(this.glare=r.glare,this.state=r.state||"none",r.state)return null;this.white=r.hi,this.spin=this.spin%(n.length-1)+1;let e=0;for(let o of[this.level,(this.level+this.spin)%n.length]){let s=this.candidates(r,n[o]),l=this.match(s,t);if(l)return this.level=o,l;e=Math.max(e,s.filter(u=>!u.edge).length)}return e===1&&(this.state="cut"),null}candidates(t,n){let{marks:r}=this.layout,{ax:e,ay:o,band:s}=r[0],{s:l,sw:u,sh:f,step:h}=t,p=t.lo+(t.hi-t.lo)*n,m=this.recent?this.project(this.pose,null):null,y=(c,d,g,x,k)=>{let M=C(g,c);return k.every(R=>L(l,u,f,c.x+(d.x-c.x)*R+(g.x-c.x)/M*(x/2),c.y+(d.y-c.y)*R+(g.y-c.y)/M*(x/2))>=p*v.probeLight)},a=[];for(let c of xt(t,p,v.minArea))c.edge&&!this.recent||bt.forEach((d,g)=>{let[x,k,M]=d.map(q=>c.q[q]);if(c.edge){if(x.x<v.cornerIn||x.y<v.cornerIn||x.x>=u-v.cornerIn||x.y>=f-v.cornerIn)return;let[q,X,b]=r[g].points.map(F=>m(F.x,F.y)),S=F=>({x:x.x+(F.x-q.x)/h,y:x.y+(F.y-q.y)/h});k=S(X),M=S(b)}let R=C(x,k),N=C(x,M);if(!R||!N||D(R/N,e/o)>v.armRatio)return;let A=Math.acos(((k.x-x.x)*(M.x-x.x)+(k.y-x.y)*(M.y-x.y))/(R*N)),I=Math.max(1,R*s/e),P=(R+N-I)*I;if(!(A>v.openMin&&A<v.openMax)||(c.edge?c.n>P*v.areaRatio:D(c.n,P)>v.areaRatio))return;let T=c.edge?v.edgeProbes:v.probes;!y(x,k,M,I,T)||!y(x,M,k,I,T)||a.push({kind:g,edge:c.edge,points:[x,k,M].map(t.up),arm:R*h})});return a.sort((c,d)=>c.edge-d.edge).slice(0,v.maxCandidates)}match(t,n){let r=this.combine(t.filter(e=>!e.edge));if(r||!n)return r;for(let[e,o]of t.slice(0,v.maxMoves).entries()){if(e&&this.late())return null;let s=this.relocate(o);if(s)return s}return null}pairs(t){return this.layout.marks[t.kind].points.map((n,r)=>({m:n,s:t.points[r]}))}relocate(t){let n=[...this.pose],[r,e]=this.layout.marks[t.kind].points,o=h=>this.project(n,null)(h.x,h.y);!t.edge&&!this.fresh&&(n[5]*=C(o(r),o(e))/t.arm);let s=_(n),l=o(r),u=s[6]*r.x+s[7]*r.y+n[5];n[3]+=(t.points[0].x-l.x)*u/this.cam.f,n[4]+=(t.points[0].y-l.y)*u/this.cam.f;let f=t.edge?null:this.solve(W(this.pairs(t)),n,this.bendNow(),null);return this.track(f?f.pose:n,w.reachFound,null)}combine(t){let{marks:n}=this.layout,r=E.maxError*this.unit,e=null,o=0;for(let s of t)for(let l of t){if(s.kind>=l.kind||D(s.arm,l.arm)>v.armRatio||++o>v.maxPairs)continue;if(o>1&&this.late())return e;let u=[s,l],f=n[s.kind].sy!==n[l.kind].sy,h=this.solve(W(u.flatMap(y=>this.pairs(y))),this.roughPose(s),this.bendNow(),f?J:null);if(!h||h.error>r*2)continue;let p=this.project(h.pose,h.skew);n.forEach((y,a)=>{if(a===s.kind||a===l.kind)return;let c=p(y.x,y.y),d=t.filter(g=>g.kind===a&&C(g.points[0],c)<s.arm*v.matchReach);d.length&&u.push(d.reduce((g,x)=>C(x.points[0],c)<C(g.points[0],c)?x:g))}),u.length>2&&(h=this.solve(W(u.flatMap(y=>this.pairs(y))),h.pose,this.bendNow(),h.skew||J)||h);let m=this.track(h.pose,w.reachFound,h.skew);if(!(!m||m.count<v.minMarks)&&((!e||m.count>e.count||m.count===e.count&&m.error<e.error)&&(e=m),e.count===n.length&&e.error<v.goodError*this.unit))return e}return e}roughPose(t){let{f:n,cx:r,cy:e}=this.cam,o=this.layout.marks[t.kind],[s,l]=t.points,u=Math.atan2(-o.sx*(l.y-s.y),-o.sx*(l.x-s.x)),f=n*o.ax/t.arm,h=Math.cos(u),p=Math.sin(u);return[0,0,u,(s.x-r)/n*f-(h*o.x-p*o.y),(s.y-e)/n*f-(p*o.x+h*o.y),f,this.bendNow()]}};var kt=new U,wt=et(()=>new OffscreenCanvas(1,1));self.onmessage=({data:{id:i,image:t,bitmap:n,layout:r,now:e,wantGray:o}})=>{n&&(t=wt(n,n.width,n.height),n.close());let s=nt(kt,t,r,e,o);self.postMessage({id:i,result:s},s.found?.gray?[s.found.gray.buffer]:[])};})();\n';
+  var SOURCE = '(()=>{function rt(i){let t=null;return(n,s,e)=>{if(!t||t.canvas.width!==s||t.canvas.height!==e){let o=i();o.width=s,o.height=e,t=o.getContext("2d",{willReadFrequently:!0})}return t.drawImage(n,0,0),{data:t.getImageData(0,0,s,e).data,w:s,h:e}}}function ot(i,t,n,s,e){let o=performance.now(),r=i.detect(t,n,s);return r&&!e&&delete r.gray,{found:r,state:i.state,light:i.light,glare:i.glare,bend:i.bendNow(),ms:performance.now()-o}}var at={arm:.2,inset:.062,band:.022},j={searchWidth:640,thresholds:[.5,.35,.65,.8,.9],rangeLow:.02,rangeHigh:.9995,contrastMin:40,glare:250,edgeContrast:24},k={samples:14,ends:[.3,.5,.7],span:[.04,.96],normalStep:.02,reach:[40,14,5],reachFound:[24,10,5],border:3,white:.5,bandMin:.5,bandMax:1.7,bandLess:1,bandMore:1.5,bandBeyond:2,scanStep:.5,share:.5,minPoints:3,outlier:.35,outlierMin:1.5},E={minArea:8,minHeight:.5,areaRatio:1.8,armRatio:1.8,openMin:.95,openMax:2.2,probes:[.25,.5,.75],edgeProbes:[.1,.2,.3],probeLight:.7,cornerIn:2,matchReach:.5,maxCandidates:24,maxPairs:80,maxMoves:6,minMarks:2,roughError:2,budgetMs:14,goodError:1},S={rounds:25,maxError:2.2,pull:.05,skewPull:.1,bendStart:.1,bendMax:.9,bendFlat:1e-6,bendSmall:.03,bendRate:.15,bendMarks:3,facing:.5,recentFor:3,freshFor:.5,rememberFor:60,depthJump:1.4,rollJump:.5,soloDepth:1.15,soloTurn:.25,soloError:1.4,rollStep:.05};var it={minFrames:12,minSpread:25,minStep:4,side:10,minSide:2,minDots:9,maxSpeed:60,fov:[35,120],k1Max:.4,maxError:.8,maxSigma:1,poseRounds:12,rounds:15},Nt={radius:.011,clear:4,ring:2.6,maxOff:2.3,minDue:2,good:.6,passes:3,reachFirst:2.2,reach:1.9,floor:.25,places:[...[-.675,.675].flatMap(i=>[-.588,-.245,.245,.588].map(t=>[t,i])),...[-.386,.386].flatMap(i=>[-.823,.823].map(t=>[t,i])),...[-.411,0,.411].map(i=>[i,0])]},P={step:.01,turn:.01,move:.01,bend:.01,skew:1,fov:1,k1:.01,pivotMin:1e-12,damp:.001,dampLess:5,dampMore:8,dampMin:1e-9,dampMax:1e6,gainMin:1e-7,probe:[.05,.001,.001],brokenError:10};var lt=1e3;for(let i of[at,it,it.fov])Object.freeze(i);var q=(i,t)=>Math.hypot(i.x-t.x,i.y-t.y),_=(i,t)=>i>t?i/t:t/i;function G([i,t,n]){let s=Math.hypot(i,t,n);if(s<1e-9)return[1,-n,t,n,1,-i,-t,i,1];let e=i/s,o=t/s,r=n/s,l=Math.sin(s),h=Math.cos(s),p=1-h;return[h+e*e*p,e*o*p-r*l,e*r*p+o*l,o*e*p+r*l,h+o*o*p,o*r*p-e*l,r*e*p-o*l,r*o*p+e*l,h+r*r*p]}function z(i,t,n){let s=G(i),e=i[6]/n,o=t.k1||0;return(r,l)=>{let h=r*e,p=Math.abs(h)<1e-6,u=p?r:Math.sin(h)/e,x=p?-r*h/2:-(1-Math.cos(h))/e,d=s[6]*u+s[7]*l+s[8]*x+i[5],y=(s[0]*u+s[1]*l+s[2]*x+i[3])/d,a=(s[3]*u+s[4]*l+s[5]*x+i[4])/d,c=1+o*(y*y+a*a);return{x:t.cx+t.f*y*c,y:t.cy+t.f*a*c}}}var L=[0,0];function K(i,t,[n,s]){return(e,o)=>{let r=i(e,o),l=(r.y-t.cy)/(2*t.cy);return{x:r.x+n*l,y:r.y+s*l}}}function bt(i,t,n,s,e,o=()=>{}){let r=d=>d.reduce((y,a)=>y+a*a,0),l=s.length,h=[...t],p=i(h),u=r(p),x=P.damp;for(let d=0;d<e;d++){let y=s.map(f=>{let b=[...h];return b[f]+=n[f]*P.step,i(b).map((M,A)=>(M-p[A])/P.step)}),a=y.map((f,b)=>[...y.map((M,A)=>f.reduce((N,v,O)=>N+v*M[O],0)*(b===A?1+x:1)),-f.reduce((M,A,N)=>M+A*p[N],0)]);for(let f=0;f<l;f++){let b=f;for(let M=f+1;M<l;M++)Math.abs(a[M][f])>Math.abs(a[b][f])&&(b=M);if([a[f],a[b]]=[a[b],a[f]],!(Math.abs(a[f][f])>P.pivotMin))return null;for(let M=0;M<l;M++)if(M!==f){let A=a[M][f]/a[f][f];for(let N=f;N<=l;N++)a[M][N]-=A*a[f][N]}}let c=[...h];s.forEach((f,b)=>c[f]+=a[b][l]/a[b][b]*n[f]),o(c);let g=i(c),m=r(g);if(m<u){let f=u-m;if(h=c,p=g,u=m,x=Math.max(P.dampMin,x/P.dampLess),f<P.gainMin*(1+u))break}else if(x*=P.dampMore,x>P.dampMax)break}return{values:h,error:Math.sqrt(u/p.length)}}function ht(i,{halfWidth:t,cam:n,start:s,bend:e,rounds:o=S.rounds,skew:r=null,pull:l=0}){let{turn:h}=P,p=t*P.move,u=[h,h,h,p,p,p,P.bend,P.skew,P.skew],x=[...s.slice(0,6),e===null?s[6]:e,...r||[]],d=[0,1,2,3,4,5,...e===null?[6]:[],...r?[7,8]:[]],y=m=>{let f=z(m,n,t);return i(r?K(f,n,[m[7],m[8]]):f)},a=m=>[...l?[0,1,2,3,4,5].map(f=>l*(m[f]-s[f])/u[f]):[],...r?[m[7]*S.skewPull,m[8]*S.skewPull]:[]],c=bt(m=>[...y(m),...a(m)],x,u,d,o,m=>m[6]=Math.min(S.bendMax,Math.max(0,m[6])));if(!c||!c.values.every(Number.isFinite)||!(c.values[5]>0))return null;let g=y(c.values);return{pose:c.values.slice(0,7),skew:r?c.values.slice(7):null,error:Math.sqrt(g.reduce((m,f)=>m+f*f,0)/g.length)}}var B=i=>t=>i.flatMap(({m:n,s})=>{let e=t(n.x,n.y);return[e.x-s.x,e.y-s.y]}),Z=i=>t=>i.map(n=>{let s=t(n.x,n.y);return(s.x-n.px)*n.nx+(s.y-n.py)*n.ny-n.r});var C=4,[ut,ct,ft,pt]=[0,1,2,3],D=k.scanStep,J=[ut,ct],U=[ft,pt];function xt(i){let[t,n]=k.span,s=Array.from({length:k.samples},(e,o)=>t+(n-t)*o/(k.samples-1));return i.flatMap((e,o)=>[...s.map(r=>({group:o*C+ut,end:!1,x:e.x-e.sx*e.ax*r,y:e.y,ox:0,oy:e.sy})),...s.map(r=>({group:o*C+ct,end:!1,x:e.x,y:e.y-e.sy*e.ay*r,ox:e.sx,oy:0})),...k.ends.map(r=>({group:o*C+ft,end:!0,x:e.x-e.sx*e.ax,y:e.y-e.sy*e.band*r,ox:-e.sx,oy:0})),...k.ends.map(r=>({group:o*C+pt,end:!0,x:e.x-e.sx*e.band*r,y:e.y-e.sy*e.ay,ox:0,oy:-e.sy}))])}function dt(i,t,n,s,e){let o=null;for(let r=t,l=i(t+D);r>=-t;r-=D){let h=i(r);if(h>=s&&l<s){let p=kt(i,r,n,e);p!==null&&(o===null||Math.abs(p)<Math.abs(o))&&(o=p)}l=h}return o}function kt(i,t,n,s){let e=256,o=i(t);for(let x=t+D;x<=t+n;x+=D)e=Math.min(e,i(x)||0);for(let x=t-D;x>=t-n;x-=D)o=Math.max(o,i(x)||0);if(o-e<j.edgeContrast)return null;let r=(o+e)/2,l=t+n,h=i(l);for(;l>t-n;){let x=i(l-D);if(x>=r&&h<r){l-=D*(r-h)/(x-h);break}l-=D,h=x}if(s)return l;let p=l-D;for(;p>l-n*k.bandMax-k.bandBeyond&&i(p)>=r;)p-=D;let u=l-p;return u>n*k.bandMin-k.bandLess&&u<n*k.bandMax+k.bandMore?l:null}var Q=i=>[...i].sort((t,n)=>t-n)[i.length>>1];function yt({data:i,w:t,h:n}){let s=t*n,e=new Uint8Array(s);for(let o=0,r=0;o<s;o++,r+=4)e[o]=i[r]*77+i[r+1]*150+i[r+2]*29>>8;return e}function V(i,t,n,s,e){if(!(s>=0&&e>=0&&s<t-1&&e<n-1))return NaN;let o=Math.floor(s),r=Math.floor(e),l=s-o,h=e-r,p=r*t+o;return(i[p]*(1-l)+i[p+1]*l)*(1-h)+(i[p+t]*(1-l)+i[p+t+1]*l)*h}function mt(i,t,n){let s=Math.max(1,Math.round(t/j.searchWidth)),e=Math.floor(t/s),o=Math.floor(n/s),r=new Uint8Array(e*o),l=new Int32Array(256),h=s*s;for(let y=0,a=0;y<o;y++)for(let c=0;c<e;c++,a++){let g=0;for(let m=0;m<s;m++)for(let f=0;f<s;f++)g+=i[(y*s+m)*t+c*s+f];r[a]=Math.floor(g/h),l[r[a]]++}let p=y=>{let a=0,c=0;for(;c<255&&(a+=l[c])<y*r.length;)c++;return c},u=p(j.rangeLow),x=p(j.rangeHigh),d=0;for(let y=j.glare;y<l.length;y++)d+=l[y];return{s:r,sw:e,sh:o,step:s,lo:u,hi:x,glare:d/r.length,state:x-u>=j.contrastMin?null:x>=j.glare?"bright":"dark",up:y=>({x:(y.x+.5)*s-.5,y:(y.y+.5)*s-.5})}}function gt({s:i,sw:t,sh:n},s,e){let o=new Int32Array(t*n),r=new Int32Array(t*n+1),l=u=>{for(;r[u]!==u;)u=r[u]=r[r[u]];return u},h=1;for(let u=0,x=0;u<n;u++)for(let d=0;d<t;d++,x++){if(i[x]<s)continue;let y=d?o[x-1]:0,a=u?o[x-t]:0;if(y&&a&&y!==a){let c=l(y),g=l(a);o[x]=Math.min(c,g),r[Math.max(c,g)]=o[x]}else y||a?o[x]=y||a:(r[h]=h,o[x]=h++)}let p=new Map;for(let u=0,x=0;u<n;u++)for(let d=0;d<t;d++,x++){if(!o[x])continue;let y=l(o[x]),a=p.get(y);a||p.set(y,a={n:0,x0:t,x1:0,y0:n,y1:0,best:[1/0,-1/0,-1/0,1/0],q:[null,null,null,null]}),a.n++,a.x0=Math.min(a.x0,d),a.x1=Math.max(a.x1,d),a.y0=Math.min(a.y0,u),a.y1=u;let c=d+u,g=d-u;c<a.best[0]&&([a.best[0],a.q[0]]=[c,{x:d,y:u}]),g>a.best[1]&&([a.best[1],a.q[1]]=[g,{x:d,y:u}]),c>a.best[2]&&([a.best[2],a.q[2]]=[c,{x:d,y:u}]),g<a.best[3]&&([a.best[3],a.q[3]]=[g,{x:d,y:u}])}return[...p.values()].filter(u=>u.x1-u.x0>=e&&u.y1-u.y0>=e*E.minHeight).map(({n:u,x0:x,x1:d,y0:y,y1:a,q:c})=>({n:u,q:c,edge:!x||!y||d===t-1||a===n-1}))}function Mt(i,t=0){return[{x:i.x-i.sx*i.ax/2,y:i.y-i.sy*i.band/2,hx:i.ax/2+t,hy:i.band/2+t},{x:i.x-i.sx*i.band/2,y:i.y-i.sy*i.ay/2,hx:i.band/2+t,hy:i.ay/2+t}]}var Et=[[0,1,3],[1,0,2],[2,3,1],[3,2,0]],X=class{constructor(){this.key="",this.state="none",this.glare=0,this.light=null,this.level=0,this.spin=0,this.reset()}reset(){this.pose=this.older=this.bend=this.skew=null,this.guess=null,this.lastAt=-1/0,this.white=255,this.fresh=this.recent=!1}detect(t,n,s){let{w:e,h:o}=t;this.g=yt(t),this.w=e,this.h=o,this.layout=n,this.cam={f:n.focal*e,cx:e/2,cy:o/2,k1:n.k1||0},this.unit=e/1280,this.startedAt=performance.now(),n.key!==this.key&&(this.reset(),this.key=n.key);let r=(s-this.lastAt)/lt,l=this.pose!==null&&r<S.rememberFor;this.fresh=l&&r<S.freshFor,this.recent=l&&r<S.recentFor;let h=null;if(this.recent){let p=this.older?this.pose.map((u,x)=>x<6?2*u-this.older[x]:u):this.pose;h=this.track(p,k.reach,this.skewNow())||this.older&&this.track(this.pose,k.reach,this.skewNow())}return h||(h=this.search(l)),h?(this.guess=h.pose[6],h=this.learnBend(h),this.older=this.fresh?this.pose:null,this.pose=h.pose,this.skew=h.skew,this.lastAt=s,this.state="ok",this.light=this.brightness(h),this.light!==null&&(this.white=Math.min(this.white,this.light)),{pose:h.pose,skew:h.skew,error:h.error,count:h.count,light:this.light,gray:this.g,cam:this.cam}):(l||(this.pose=null),this.older=null,null)}skewNow(){return this.fresh?this.skew:null}late(){return performance.now()-this.startedAt>E.budgetMs}bendNow(){let{bend:t}=this.layout;return t??this.bend??this.guess??S.bendStart}solve(t,n,s,e,o=0){return ht(t,{halfWidth:this.layout.half.x,cam:this.cam,start:n,bend:s,skew:e,pull:o})}project(t,n){return K(z(t,this.cam,this.layout.half.x),this.cam,n||L)}learnBend(t){if(this.layout.bend!==null||t.count<S.bendMarks)return t;let n=Z(t.points),s=this.solve(n,t.pose,null,t.skew,S.pull);if(!s)return t;this.bend=this.bend===null?s.pose[6]:this.bend+(s.pose[6]-this.bend)*S.bendRate;let e=this.solve(n,s.pose,this.bend,t.skew,S.pull);return e?{...t,...e}:t}brightness({pose:t,skew:n}){let s=this.project(t,n),e=this.layout.marks.flatMap(o=>Mt(o)).map(o=>s(o.x,o.y)).map(o=>V(this.g,this.w,this.h,o.x,o.y)).filter(o=>!Number.isNaN(o));return e.length?Q(e):null}track(t,n,s){let{marks:e,half:o}=this.layout,{g:r,w:l,h}=this,p=xt(e),u=o.x*k.normalStep,x=e[0].band,d=e.length*C,y=v=>v.x>k.border&&v.y>k.border&&v.x<l-k.border-1&&v.y<h-k.border-1,a={pose:t,skew:s},c=[],g=[];for(let[v,O]of n.entries()){let I=this.project(a.pose,a.skew),W=Array.from({length:d},()=>[]),T=O*this.unit;g=new Array(d).fill(0);for(let w of p){if(w.end&&!v&&n===k.reach)continue;let R=I(w.x,w.y);if(!y(R))continue;let F=I(w.x+w.ox*u,w.y+w.oy*u),H=I(w.x-w.ox*x,w.y-w.oy*x),$=q(R,F),tt=(F.x-R.x)/$,et=(F.y-R.y)/$;g[w.group]++;let nt=dt(st=>V(r,l,h,R.x+tt*st,R.y+et*st),T,Math.max(2,q(R,H)),this.white*k.white,w.end);nt!==null&&W[w.group].push({x:w.x,y:w.y,px:R.x,py:R.y,nx:tt,ny:et,r:nt})}if(c=W.map((w,R)=>{if(!w.length||w.length<Math.min(k.minPoints,g[R])||w.length<g[R]*k.share)return[];let F=Q(w.map(H=>H.r));return w.filter(H=>Math.abs(H.r-F)<Math.max(k.outlierMin,T*k.outlier))}),!J.every(w=>c.some((R,F)=>F%C===w&&R.length)))return null;let Y=new Set(c.flatMap((w,R)=>w.length?[e[Math.floor(R/C)].sy]:[]));if(a=this.solve(Z(c.flat()),a.pose,this.bendNow(),Y.size>1?a.skew||L:null,S.pull),!a)return null}let m=v=>c[v].length>0,f=v=>g[v]>0,b=e.map((v,O)=>J.every(I=>m(O*C+I))&&U.every(I=>!f(O*C+I)||m(O*C+I))),M=b.filter(Boolean).length,A=b.filter((v,O)=>!v&&J.every(I=>g[O*C+I]===k.samples)&&U.every(I=>g[O*C+I]===k.ends.length)).length,N=M===1&&U.every(v=>m(b.indexOf(!0)*C+v));return a.error>=S.maxError*this.unit||A>M/2||!(M>1||N)||!this.plausible(a.pose)||M===1&&!this.plausibleAlone(a)?null:{...a,count:M,points:c.flat()}}plausible(t){return G(t)[8]<S.facing?!1:!this.fresh||_(t[5],this.pose[5])<S.depthJump&&Math.abs(t[2]-this.pose[2])<S.rollJump}plausibleAlone({pose:t,error:n}){return n>S.soloError*this.unit?!1:!this.fresh||_(t[5],this.pose[5])<S.soloDepth&&Math.hypot(t[0]-this.pose[0],t[1]-this.pose[1])<S.soloTurn}search(t){let n=j.thresholds,s=mt(this.g,this.w,this.h);if(this.glare=s.glare,this.state=s.state||"none",s.state)return null;this.white=s.hi,this.spin=this.spin%(n.length-1)+1;let e=0;for(let o of[this.level,(this.level+this.spin)%n.length]){let r=this.candidates(s,n[o]),l=this.match(r,t);if(l)return this.level=o,l;e=Math.max(e,r.filter(h=>!h.edge).length)}return e===1&&(this.state="cut"),null}candidates(t,n){let{marks:s}=this.layout,{ax:e,ay:o,band:r}=s[0],{s:l,sw:h,sh:p,step:u}=t,x=t.lo+(t.hi-t.lo)*n,d=this.recent?this.project(this.pose,null):null,y=(c,g,m,f,b)=>{let M=q(m,c);return b.every(A=>V(l,h,p,c.x+(g.x-c.x)*A+(m.x-c.x)/M*(f/2),c.y+(g.y-c.y)*A+(m.y-c.y)/M*(f/2))>=x*E.probeLight)},a=[];for(let c of gt(t,x,E.minArea))c.edge&&!this.recent||Et.forEach((g,m)=>{let[f,b,M]=g.map(T=>c.q[T]);if(c.edge){if(f.x<E.cornerIn||f.y<E.cornerIn||f.x>=h-E.cornerIn||f.y>=p-E.cornerIn)return;let[T,Y,w]=s[m].points.map(F=>d(F.x,F.y)),R=F=>({x:f.x+(F.x-T.x)/u,y:f.y+(F.y-T.y)/u});b=R(Y),M=R(w)}let A=q(f,b),N=q(f,M);if(!A||!N||_(A/N,e/o)>E.armRatio)return;let v=Math.acos(((b.x-f.x)*(M.x-f.x)+(b.y-f.y)*(M.y-f.y))/(A*N)),O=Math.max(1,A*r/e),I=(A+N-O)*O;if(!(v>E.openMin&&v<E.openMax)||(c.edge?c.n>I*E.areaRatio:_(c.n,I)>E.areaRatio))return;let W=c.edge?E.edgeProbes:E.probes;!y(f,b,M,O,W)||!y(f,M,b,O,W)||a.push({kind:m,edge:c.edge,points:[f,b,M].map(t.up),arm:A*u})});return a.sort((c,g)=>c.edge-g.edge).slice(0,E.maxCandidates)}match(t,n){let{guess:s}=this,e=this.combine(t.filter(o=>!o.edge));if(this.guess=s,e||!n)return e;for(let[o,r]of t.slice(0,E.maxMoves).entries()){if(o&&this.late())return null;let l=this.relocate(r);if(l)return l}return null}pairs(t){return this.layout.marks[t.kind].points.map((n,s)=>({m:n,s:t.points[s]}))}relocate(t){let n=[...this.pose],[s,e]=this.layout.marks[t.kind].points,o=u=>this.project(n,null)(u.x,u.y);!t.edge&&!this.fresh&&(n[5]*=q(o(s),o(e))/t.arm);let r=G(n),l=o(s),h=r[6]*s.x+r[7]*s.y+n[5];n[3]+=(t.points[0].x-l.x)*h/this.cam.f,n[4]+=(t.points[0].y-l.y)*h/this.cam.f;let p=t.edge?null:this.solve(B(this.pairs(t)),n,this.bendNow(),null);return this.track(p?p.pose:n,k.reachFound,null)}combine(t){let{marks:n}=this.layout,s=S.maxError*this.unit,{guess:e}=this,o=this.layout.bend===null&&this.bend===null,r=null,l=0;for(let h of t)for(let p of t){if(h.kind>=p.kind||_(h.arm,p.arm)>E.armRatio||++l>E.maxPairs)continue;if(l>1&&this.late())return r;this.guess=e;let u=[h,p],x=n[h.kind].sy!==n[p.kind].sy,d=this.solve(B(u.flatMap(c=>this.pairs(c))),this.roughPose(h),this.bendNow(),x?L:null);if(!d||d.error>s*E.roughError)continue;let y=this.project(d.pose,d.skew);if(n.forEach((c,g)=>{if(g===h.kind||g===p.kind)return;let m=y(c.x,c.y),f=t.filter(b=>b.kind===g&&q(b.points[0],m)<h.arm*E.matchReach);f.length&&u.push(f.reduce((b,M)=>q(M.points[0],m)<q(b.points[0],m)?M:b))}),u.length>2&&(d=this.solve(B(u.flatMap(c=>this.pairs(c))),d.pose,this.bendNow(),d.skew||L)||d),o&&u.length>=S.bendMarks){let c=this.solve(B(u.flatMap(g=>this.pairs(g))),d.pose,null,d.skew||L);c&&(d=c,this.guess=c.pose[6])}let a=this.track(d.pose,k.reachFound,d.skew);if(!(!a||a.count<E.minMarks)&&((!r||a.count>r.count||a.count===r.count&&a.error<r.error)&&(r=a),r.count===n.length&&r.error<E.goodError*this.unit))return r}return r}roughPose(t){let{f:n,cx:s,cy:e}=this.cam,o=this.layout.marks[t.kind],[r,l]=t.points,h=Math.atan2(-o.sx*(l.y-r.y),-o.sx*(l.x-r.x)),p=n*o.ax/t.arm,u=Math.cos(h),x=Math.sin(h);return[0,0,h,(r.x-s)/n*p-(u*o.x-x*o.y),(r.y-e)/n*p-(x*o.x+u*o.y),p,this.bendNow()]}};var St=new X,vt=rt(()=>new OffscreenCanvas(1,1));self.onmessage=({data:{id:i,image:t,bitmap:n,layout:s,now:e,wantGray:o}})=>{n&&(t=vt(n,n.width,n.height),n.close());let r=ot(St,t,s,e,o);self.postMessage({id:i,result:r},r.found?.gray?[r.found.gray.buffer]:[])};})();\n';
   var url = null;
   function spawnWorker() {
     url ??= URL.createObjectURL(new Blob([SOURCE], { type: "text/javascript" }));
@@ -1188,6 +1299,7 @@ var CameraPointer = (() => {
       this.finder = null;
       this.askedAt = -Infinity;
       this.answered = false;
+      this.ended = false;
       try {
         this.worker = spawn();
         this.worker.onmessage = ({ data }) => this.receive(data);
@@ -1201,6 +1313,7 @@ var CameraPointer = (() => {
     }
     // source: { pixels(), bitmap() }, see Camera. now in ms. done(result) follows at once or later
     detect(source, layout, now, wantGray, done) {
+      if (this.ended) return;
       const pause = now - this.askedAt;
       this.askedAt = now;
       if (this.pending) {
@@ -1251,6 +1364,7 @@ var CameraPointer = (() => {
       this.finder = new MarkFinder();
     }
     end() {
+      this.ended = true;
       if (this.worker) this.worker.terminate();
       this.worker = this.pending = null;
     }
@@ -1335,27 +1449,27 @@ var CameraPointer = (() => {
       this.seenAt = this.drawnAt = -Infinity;
     }
     visible(now) {
-      return now - this.seenAt < MOTION.lostAfter * 1e3;
+      return now - this.seenAt < MOTION.lostAfter * SECOND;
     }
     push(values, now) {
       if (!this.filters || !this.visible(now)) {
         this.filters = values.map(() => new Smooth());
         this.pos = null;
       }
-      const dt = (now - this.seenAt) / 1e3;
+      const dt = (now - this.seenAt) / SECOND;
       values.forEach((v, i) => this.filters[i].step(v, dt, this.set.speedCutoff));
       this.seenAt = now;
     }
     at(now) {
       if (!this.filters || !this.visible(now)) return null;
-      const { spring, lead } = this.set, age = Math.max(0, now - this.seenAt) / 1e3, predicting = age < MOTION.leadSpan, ahead = lead + Math.min(age, MOTION.leadSpan), goal = this.filters.map((f) => f.x + f.v * ahead), speed = this.filters.map((f) => predicting ? f.v : 0);
+      const { spring, lead } = this.set, age = Math.max(0, now - this.seenAt) / SECOND, predicting = age < MOTION.leadSpan, ahead = lead + Math.min(age, MOTION.leadSpan), goal = this.filters.map((f) => f.x + f.v * ahead), speed = this.filters.map((f) => predicting ? f.v : 0);
       if (!this.pos) {
         this.pos = goal;
         this.vel = speed;
         this.drawnAt = now;
         return this.pos;
       }
-      const dt = Math.max(0, now - this.drawnAt) / 1e3, decay = Math.exp(-spring * dt);
+      const dt = Math.max(0, now - this.drawnAt) / SECOND, decay = Math.exp(-spring * dt);
       this.drawnAt = now;
       this.pos = this.pos.map((p, i) => {
         const x = p - (goal[i] - speed[i] * dt), v = this.vel[i] - speed[i], c = (v + spring * x) * dt;
@@ -1368,8 +1482,8 @@ var CameraPointer = (() => {
 
   // src/pointer.js
   var EVENTS = ["state", "ended", "calibration", "check"];
-  var SECOND = 1e3;
   var STRAIGHT = { x: 0.5, y: 0.5, roll: 0 };
+  var smallestCurve = (inch) => inch * MM_PER_INCH / 2 / POSE.bendMax;
   var validSmoothing = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
   function checked(options) {
     const { canvas } = options ?? {}, screen = options?.screen ?? {}, camera = options?.camera ?? {}, o = {
@@ -1388,7 +1502,7 @@ var CameraPointer = (() => {
     };
     if (!canvas || typeof canvas.getContext !== "function") throw new TypeError("camera-pointer: canvas is missing");
     need(Number.isFinite(o.inch) && o.inch > 0, "screen.inch");
-    need(o.curve === null || o.curve === 0 || Number.isFinite(o.curve) && o.curve >= o.inch * MM_PER_INCH / 2, "screen.curve");
+    need(o.curve === null || o.curve === 0 || Number.isFinite(o.curve) && o.curve >= smallestCurve(o.inch), "screen.curve");
     need(validSmoothing(o.smoothing), "smoothing");
     need(Number.isFinite(o.fov) && o.fov > LENS.fov[0] && o.fov < LENS.fov[1], "camera.fov");
     need(Number.isFinite(o.k1) && Math.abs(o.k1) < LENS.k1Max, "camera.k1");
@@ -1445,7 +1559,11 @@ var CameraPointer = (() => {
     }
     function onSilence() {
       last = null;
+      times = [];
+      ms = 0;
+      session?.pause();
       setState("none");
+      if (session) emit("calibration", { result: null, ...session.progress });
     }
     function watchSilence() {
       clearTimeout(silence);
@@ -1528,10 +1646,9 @@ var CameraPointer = (() => {
       if (own !== run) return;
       detector = new Detector();
       try {
-        await camera.start(onImage, onEnd);
+        await camera.start(onImage, onEnd, watchSilence);
       } catch (e) {
-        detector.end();
-        setState("off");
+        stop();
         throw e;
       }
     }
@@ -1567,6 +1684,10 @@ var CameraPointer = (() => {
       get background() {
         return exposure() === "fixed" ? null : grayOf(BRIGHTNESS.background);
       },
+      // The same as a gray value from 0 to 255
+      get backgroundGray() {
+        return exposure() === "fixed" ? null : grayValue(BRIGHTNESS.background);
+      },
       // Length of a CSS pixel on the screen in mm, as the pointer uses it
       get mmPerPixel() {
         return mmPerPixel();
@@ -1590,7 +1711,7 @@ var CameraPointer = (() => {
       // Where the marks are in the camera image: for each its outer corner and the ends of both arms, as shares of width and height
       get outlines() {
         if (!last) return null;
-        const { found, L } = last, { cam } = found, project = skewed(projector(found.pose, cam, L.half.x), cam, found.skew || [0, 0]);
+        const { found, L } = last, { cam } = found, project = skewed(projector(found.pose, cam, L.half.x), cam, found.skew || NO_SKEW);
         return L.marks.map(
           (m) => m.points.map((p) => {
             const q = project(p.x, p.y);
@@ -1662,12 +1783,15 @@ var CameraPointer = (() => {
         if (!EVENTS.includes(event)) throw new RangeError(`camera-pointer: unknown event ${event}`);
         if (typeof listener !== "function") throw new TypeError("camera-pointer: listener is not a function");
         listeners[event].add(listener);
-        return () => listeners[event].delete(listener);
+        return () => {
+          listeners[event].delete(listener);
+        };
       }
     };
   }
 
   // src/index.js
-  var VERSION = true ? "0.1.0" : "source";
+  var DOT_RADIUS = DOTS.radius;
+  var VERSION = true ? "0.2.1" : "source";
   return __toCommonJS(index_exports);
 })();

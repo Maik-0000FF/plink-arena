@@ -80,6 +80,9 @@ const page = vm.createContext({
   Path2D: Path,
   navigator: { language: 'de' },
   screen: { width: 1920, height: 1080 },
+  innerWidth: 1920,
+  innerHeight: 1080,
+  matchMedia: () => ({ matches: false }),
   performance: { now: () => 0 },
   requestAnimationFrame: () => 0,
   setInterval: () => 0,
@@ -107,7 +110,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -666,6 +669,216 @@ check(
   }),
 );
 
+/* ---------- Together with camera-pointer ---------- */
+check(
+  'Radius: camera-pointer takes the smallest one of the game for every screen, and nothing below',
+  inGame(() => {
+    const real = M.screen,
+      takes = (inch, curve) => {
+        try {
+          CameraPointer.createPointer({ canvas: { getContext: () => ({}) }, screen: { inch, curve } });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+    let ok = true;
+    for (let inch = 10; inch <= 100; inch += 0.5) {
+      M.screen = { get: () => inch };
+      ok &&= takes(inch, smallestRadius()) && !takes(inch, smallestRadius() * 0.999);
+    }
+    M.screen = real;
+    return ok;
+  }),
+);
+/* What covers marks or dots moves the place the camera finds
+   Page                    Below the marks and dots       Above them
+   game                    sight                          messages
+   test page, target       trial shots, sight             messages
+   test page, measuring    errors, cross with long arms   dark center of the latency measurement, instructions, messages */
+check(
+  'Marks: nothing of the display covers them',
+  inGame(() => {
+    const real = {
+        circle,
+        drawSight,
+        drawMarks,
+        drawErrors,
+        drawAimCross,
+        drawMeasure,
+        visible: CAM.visible,
+        pointer: CAM.pointer,
+        aim: CAM.aim,
+      },
+      drawn = [];
+    circle = (c, x, y, r) => r === CAM_TEST.hitR && drawn.push('shot');
+    drawSight = () => drawn.push('sight');
+    drawMarks = () => drawn.push('MARKS');
+    drawErrors = () => drawn.push('errors');
+    drawAimCross = () => drawn.push('cross');
+    drawMeasure = () => drawn.push('instructions');
+    CAM.visible = () => true;
+    CAM.pointer = { check() {}, mmPerPixel: 0.3, backgroundGray: null };
+    CAM.aim = { sx: 0, sy: 0, cant: 0, camera: { x: 0, y: 0, z: 800 } };
+    const pictures = [];
+    G.camTest = true;
+    G.testHits = [{ x: 10, y: 10 }];
+    for (G.testPage of ['scheibe', 'mess']) {
+      render();
+      pictures.push(drawn.splice(0).join(' '));
+    }
+    G.camTest = false;
+    G.testHits = [];
+    startGame('bude');
+    render();
+    pictures.push(drawn.splice(0).join(' '));
+    ({ circle, drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure } = real);
+    Object.assign(CAM, { visible: real.visible, pointer: real.pointer, aim: real.aim });
+    return pictures.join() === 'shot sight MARKS,errors cross MARKS instructions,sight MARKS';
+  }),
+);
+check(
+  'Cross while measuring: the arms reach out of the black surroundings of a dot',
+  inGame(() => {
+    // What the library draws around each dot, largest and smallest circle
+    const radii = [],
+      nothing = () => {},
+      canvas = { width: 1600, height: 900 },
+      c = { canvas, arc: (x, y, r) => radii.push(r) };
+    for (const f of ['save', 'restore', 'setTransform', 'fillRect', 'beginPath', 'fill']) c[f] = nothing;
+    canvas.getContext = () => c;
+    const p = CameraPointer.createPointer({ canvas, screen: { inch: 27 } });
+    p.check(true);
+    p.drawMarks();
+    const clear = Math.max(...radii) / Math.min(...radii);
+    return Math.abs(clear - MEASURE.clear) < 1e-9 && MEASURE.cross.size > 1.25 * clear && MEASURE.ringAt > clear;
+  }),
+);
+check(
+  'Test pattern: only the keys that have an effect, no trial shots. The target has them all',
+  inGame(() => {
+    const real = { visible: CAM.visible, aim: CAM.aim };
+    CAM.visible = () => true;
+    CAM.aim = { sx: 5, sy: 6 };
+    Object.assign(G, { camTest: true, testPage: 'mess', testHits: [], testSight: FIRST_SIGHT });
+    const press = () => {
+        trialShot();
+        pressTestKey('KeyV');
+        return [G.testHits.length, G.testSight !== FIRST_SIGHT, testKeys().length].join();
+      },
+      pattern = press();
+    pressTestKey('KeyT');
+    const target = press();
+    pressTestKey('KeyX');
+    const cleared = G.testHits.length === 0;
+    pressTestKey('KeyT');
+    const back = G.testPage === 'mess';
+    G.camTest = false;
+    Object.assign(CAM, real);
+    return pattern === '0,false,3' && target === '1,true,8' && cleared && back;
+  }),
+);
+check(
+  'Errors: the amount is on the side of the dot towards the middle',
+  inGame(() => {
+    const up = amountY(Hh * 0.8, 40),
+      down = amountY(Hh * 0.2, 40);
+    return up < Hh * 0.8 - 40 && down > Hh * 0.2 + 40;
+  }),
+);
+check(
+  'Settings: moving the slider of the diagonal moves the one of the radius',
+  inGame(() => {
+    const real = { document, M: { ...M } },
+      sliders = [];
+    // As much of an element as the settings need. A slider keeps its value between its ends, as in the browser
+    class Element {
+      constructor(tag) {
+        Object.assign(this, { tag, on: {}, style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+        if (tag === 'input') sliders.push(this);
+      }
+      append() {}
+      setAttribute() {}
+      removeAttribute() {}
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+      get value() {
+        return String(Math.min(this.max, Math.max(this.min, this.given)));
+      }
+      set value(v) {
+        this.given = Number(v);
+      }
+      getContext() {
+        return cv.getContext('2d');
+      }
+    }
+    document = {
+      createElement: tag => new Element(tag),
+      getElementById: () => new Element('div'),
+      querySelectorAll: () => [],
+    };
+    store('setup_radius', 1000);
+    buildSettings();
+    const diagonal = sliders.find(e => e.min === 10 && e.max === 100),
+      move = inch => {
+        diagonal.value = inch;
+        diagonal.on.input();
+        return M.radius.get();
+      },
+      found = [move(27), move(75), move(27)].join();
+    document = real.document;
+    for (const k of Object.keys(M)) delete M[k];
+    Object.assign(M, real.M);
+    for (const k of ['setup_radius', 'setup_screen', 'setup_k1']) store(k, '');
+    return found === '1000,1060,1000';
+  }),
+);
+check(
+  'Radius: the slider follows the diagonal, the radius that was entered comes back',
+  inGame(() => {
+    const real = { screen: M.screen, radius: M.radius },
+      kept = store('setup_radius');
+    let inch = 27,
+      min = 0,
+      shown = 0;
+    M.screen = { get: () => inch };
+    M.radius = { setMin: v => (min = v), set: v => (shown = v) };
+    const at = (d, entered) => {
+      inch = d;
+      store('setup_radius', entered);
+      fitRadius();
+      return [min, shown].join();
+    };
+    const found = [at(27, 1000), at(75, 1000), at(27, 1000), at(27, 700), at(75, 1500.5)].join(' ');
+    Object.assign(M, real);
+    store('setup_radius', kept ?? '');
+    return found === '800,1000 1060,1060 800,1000 800,700 1060,1500.5';
+  }),
+);
+check(
+  'Length of a pixel without the camera: from the screen, in fullscreen from the page',
+  inGame(() => {
+    const real = { screen: M.screen, matchMedia, document, innerWidth, innerHeight, pointer: CAM.pointer },
+      near = (a, b) => Math.abs(a - b) < 1e-9;
+    let full = false;
+    M.screen = { get: () => 27 };
+    CAM.pointer = null;
+    document = { fullscreenElement: null };
+    matchMedia = () => ({ matches: full });
+    // The page at a zoom of 150 percent
+    innerWidth = 1280;
+    innerHeight = 720;
+    const windowed = mmPerPixel();
+    full = true;
+    const whole = mmPerPixel();
+    ({ matchMedia, document, innerWidth, innerHeight } = real);
+    M.screen = real.screen;
+    CAM.pointer = real.pointer;
+    return near(windowed, (27 * 25.4) / Math.hypot(1920, 1080)) && near(whole, (27 * 25.4) / Math.hypot(1280, 720));
+  }),
+);
+
 /* ---------- Sights with two parts, after the table of sightPlanes in js/render/sights.js ---------- */
 check(
   'Two-part sights: aligned, moved, turned, held beside the eye',
@@ -760,12 +973,12 @@ check(
   'Brightening: off by default, turned on only with automatic exposure',
   inGame(() => {
     const { pointer } = CAM,
-      target = (choice, background) => {
+      target = (choice, backgroundGray) => {
         M.brighten = choice && { get: () => choice };
-        CAM.pointer = { background };
+        CAM.pointer = { backgroundGray };
         return liftTarget();
       },
-      gray = 'rgb(168, 168, 168)',
+      gray = 168,
       found = [target(undefined, gray), target('aus', gray), target('ein', null), target('ein', gray)];
     delete M.brighten;
     CAM.pointer = pointer;

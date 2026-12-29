@@ -10,8 +10,8 @@
    The library measures, this file holds evaluation, instructions and display.
    ====================================================================== */
 const MEASURE = {
-  dot: 0.011, // Radius of the dots as a share of the shorter side
-  ringAt: 4.4, // clear surroundings and ring of the display in radii, so that the display does not disturb the measurement
+  clear: 4, // radii of the black surroundings that the library draws around a dot. A test compares it
+  ringAt: 4.4, // ring of the display in radii, outside of them
   grid: 50,
   rings: [25, 50, 100],
   labelAt: 1.25, // rad
@@ -26,6 +26,10 @@ const MEASURE = {
   flashMax: 420,
   flashLimit: 1500, // ms
   textAt: [-0.53, -0.2], // Lines of the instructions as shares of half the height, clear of the dots
+  cross: { gap: 1, size: 6, width: 1.5 }, // radii of the dots from the middle to the arms and to their ends, line width in pixels
+  darkSize: 2, // radii of the disc that hides the center dot in the latency measurement
+  amountAt: 14, // pixels from the ring to the middle of the amount
+  crossDark: 0.3, // from this share of white over the picture the cross is black
 };
 // Instruction for each side that still needs images
 const LENS_MOVE = {
@@ -188,14 +192,40 @@ function drawMeasureGrid() {
   for (const q of MEASURE.rings)
     ctx.fillText(q + ' mm', cx + (q / mm) * Math.cos(MEASURE.labelAt), cy - (q / mm) * Math.sin(MEASURE.labelAt) - 9 * UI_SCALE);
 }
-// Errors at the dots and the instructions, above the corner marks
-function drawMeasure() {
+// Radius of the dots in pixels
+function dotRadius() {
+  return Math.min(W, Hh) * CameraPointer.DOT_RADIUS;
+}
+// Where the camera points while measuring. The library keeps the surroundings of the dots free,
+// so the arms are long enough to be seen beside a dot. Most sights would disappear there
+function drawAimCross() {
+  const r = dotRadius(),
+    { gap, size, width } = MEASURE.cross;
+  ctx.save();
+  ctx.translate(W / 2 + CAM.aim.sx, Hh / 2 + CAM.aim.sy);
+  ctx.rotate((CAM.aim.cant * Math.PI) / 180);
+  ctx.strokeStyle = LIFTED.alpha < MEASURE.crossDark ? THEME.measure.cross : THEME.measure.back;
+  ctx.lineWidth = width * UI_SCALE;
+  ctx.beginPath();
+  for (const s of [-1, 1]) {
+    ctx.moveTo(s * gap * r, 0);
+    ctx.lineTo(s * size * r, 0);
+    ctx.moveTo(0, s * gap * r);
+    ctx.lineTo(0, s * size * r);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+// Height of the amount for a dot at y: towards the middle, on the other side the black edge of the marks may be
+function amountY(y, ring) {
+  return y + (y > Hh / 2 ? -1 : 1) * (ring + MEASURE.amountAt * UI_SCALE);
+}
+// Errors at the dots, below the corner marks and the dots
+function drawErrors() {
   const S1 = THEME.measure,
     mm = mmPerPixel(),
-    r = Math.min(W, Hh) * MEASURE.dot,
+    r = dotRadius(),
     center = CHECK.dots.length ? centerDot(CHECK.dots) : -1;
-  stepFlash(performance.now());
-  if (CHECK.dark) circle(ctx, W / 2, Hh / 2, r * 2, S1.back);
   CHECK.dots.forEach(({ x, y, e }, i) => {
     if (!e || (i === center && CHECK.flash)) return;
     // Magnified error arrow with the amount beside it. Both outside of the dot, so that they do not disturb the measurement
@@ -215,8 +245,14 @@ function drawMeasure() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    ctx.fillText(fmt(d, 2) + ' mm', x, y + from + 14 * UI_SCALE);
+    ctx.fillText(fmt(d, 2) + ' mm', x, amountY(y, from));
   });
+}
+// Dark center of the latency measurement and the instructions, above the dots
+function drawMeasure() {
+  const S1 = THEME.measure;
+  stepFlash(performance.now());
+  if (CHECK.dark) circle(ctx, W / 2, Hh / 2, dotRadius() * MEASURE.darkSize, S1.back);
   const lines =
     CHECK.lens === null
       ? [CHECK.text, CHECK.hint]

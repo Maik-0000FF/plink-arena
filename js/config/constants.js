@@ -14,8 +14,18 @@ const END = { time: 1.8, size: 0.13, at: 0.46, grow: 0.25, from: 0.6 };
 // Time of the game per drawn frame in s: longest single step, and the most a slow frame can catch up
 const PACE_LIMIT = { step: 0.05, lag: 0.5 };
 const QUALITY = { frames: 60, ignore: 0.25, uiHeight: 1100, uiMax: 2.2 };
-// Screen and camera: defaults. radiusRange: measured radii in mm that are possible, more than the slider offers. hfov: horizontal field of view of a common wide-angle webcam in degrees
-const SETUP = { radius: 1500, radiusRange: [300, 100000], screenInch: 27, hfov: 70, inch: 25.4, smoothing: 0.6 };
+// Screen and camera: defaults. radiusSlider: least, most and step of the slider in mm. radiusRange: measured radii in mm that are possible, more than the slider offers. hfov: horizontal field of view of a common wide-angle webcam in degrees
+// bend: half the diagonal as a share of the smallest radius that camera-pointer accepts
+const SETUP = {
+  radius: 1500,
+  radiusSlider: [800, 4000, 10],
+  radiusRange: [300, 100000],
+  screenInch: 27,
+  hfov: 70,
+  inch: 25.4,
+  smoothing: 0.6,
+  bend: 0.9,
+};
 // Two-part sights that the player lines up, distances along the barrel in mm: eye and rear part behind the lens, front part in front of it
 const SIGHT_LINE = { eye: 600, rear: 150, front: 50 };
 const TIMING = { msgShort: 1.4, msgLong: 4, nextLane: 1.8 };
