@@ -451,18 +451,28 @@ function pressTestKey(code) {
     G.testSight = ids[(ids.indexOf(G.testSight) + 1) % ids.length];
   }
 }
+// Dark content leads to long exposures while the camera controls them. Then the library wants a gray one.
+// Asked in every frame, the exposure can become fixed after the start
+function testBackground() {
+  return CAM.pointer.background ?? C.testBg;
+}
 function renderCamTest() {
   const measuring = measureActive(),
     cx = W / 2,
     cy = Hh / 2;
   CAM.pointer.check(measuring);
-  ctx.fillStyle = C.testBg;
+  ctx.fillStyle = testBackground();
   ctx.fillRect(0, 0, W, Hh);
   if (measuring) drawMeasureGrid();
   else faceRings(ctx, cx, cy, (Math.min(W, Hh) * CAM_TEST.cardFrac) / TARGETS.issf10.cardMm, []);
   brighten();
   if (measuring) drawErrors();
-  else for (const h of G.testHits) circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+  else
+    for (const h of G.testHits) {
+      // The dark rim shows the hit on gray, the color shows it on black
+      circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR + CAM_TEST.hitRim, C.frameInk);
+      circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+    }
   if (CAM.visible()) {
     if (measuring) drawAimCross();
     else drawSight(ctx, G.testSight, cx + CAM.aim.sx, cy + CAM.aim.sy, sightInfo(null));

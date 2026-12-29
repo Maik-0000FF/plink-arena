@@ -18,6 +18,8 @@ All notable changes to Plink Arena are listed here. The format follows
 ### Changed
 
 - camera-pointer 0.2.1: finds strongly curved screens, follows the marks better when the brightness changes, and gives the camera its own exposure back more reliably
+- The test pattern and the target of the camera setup are gray while the camera controls the exposure itself. Black led to long exposures
+- The ring around a dot of the test pattern gets thicker with a larger error, and trial shots have a dark rim
 - The crosshair is drawn below the corner marks. Above them it moved the place the camera finds
 - While measuring the aiming error a thin cross with long arms shows where the camera points. It and the error arrows lie below the marks and dots. Crosshairs and trial shots are on the target, **T** switches to it
 

@@ -68,10 +68,31 @@ function dummy() {
   });
 }
 
+// The canvas of the game: keeps what is set, such as fillStyle, and notes each call together with it while DRAWN.on is set
+const DRAWN = Object.assign([], { on: false });
+const picture = new Proxy(
+  {},
+  {
+    get(set, key) {
+      if (key === 'isPointInPath') return (shape, x, y) => shape.contains(x, y);
+      if (key in set) return set[key];
+      return (...args) => {
+        if (DRAWN.on) DRAWN.push({ call: key, args, ...set });
+        return dummy();
+      };
+    },
+  },
+);
+const others = dummy(),
+  view = new Proxy(others, { get: (_, key) => (key === 'getContext' ? () => picture : others[key]) });
+
 const stored = {};
 const page = vm.createContext({
   console,
-  document: dummy(),
+  DRAWN,
+  document: new Proxy(others, {
+    get: (_, key) => (key === 'getElementById' ? id => (id === 'view' ? view : dummy()) : others[key]),
+  }),
   window: dummy(),
   getComputedStyle: dummy(),
   URL: dummy(),
@@ -110,7 +131,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -752,6 +773,91 @@ check(
     p.drawMarks();
     const clear = Math.max(...radii) / Math.min(...radii);
     return Math.abs(clear - MEASURE.clear) < 1e-9 && MEASURE.cross.size > 1.25 * clear && MEASURE.ringAt > clear;
+  }),
+);
+/* Background of the test pages, and with it the colors of the test pattern
+   Exposure                              Background        Colors
+   fixed, or set by the player           black             light
+   controlled by the camera              gray (library)    dark
+   becomes fixed after the start         changes to black with the next frame */
+check(
+  'Test pages: gray while the camera controls the exposure, readable on both backgrounds',
+  inGame(() => {
+    const real = CAM.pointer,
+      part = v => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
+      rgb = c =>
+        c[0] === '#'
+          ? c
+              .slice(1)
+              .match(/../g)
+              .map(x => parseInt(x, 16))
+          : c.match(/\d+/g).map(Number),
+      light = c => rgb(c).reduce((sum, v, i) => sum + part(v) * [0.2126, 0.7152, 0.0722][i], 0),
+      contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05),
+      canvas = { getContext: () => ({}) },
+      made = exposure => CameraPointer.createPointer({ canvas, screen: { inch: 27 }, camera: { exposure } }),
+      look = pointer => {
+        CAM.pointer = pointer;
+        const back = testBackground(),
+          colors = measureColors();
+        // A trial shot is seen by its color or by its rim
+        const shot = Math.max(contrast(C.lastHole, back), contrast(C.frameInk, back)) >= 4.5 && contrast(C.lastHole, C.frameInk) >= 4.5;
+        return { back, readable: shot && ['text', 'good', 'fair', 'bad', 'cross'].every(k => contrast(colors[k], back) >= 4.5) };
+      },
+      automatic = look(made('auto')),
+      fixed = look(made('fixed')),
+      changing = { background: 'rgb(168, 168, 168)' },
+      before = look(changing);
+    changing.background = null;
+    const after = look(changing);
+    CAM.pointer = real;
+    return (
+      automatic.back !== C.testBg &&
+      fixed.back === C.testBg &&
+      [automatic, fixed, before, after].every(l => l.readable) &&
+      after.back === C.testBg
+    );
+  }),
+);
+check(
+  'Test pages as drawn: gray ground, thicker rings for larger errors that grow outwards, a rim around trial shots',
+  inGame(() => {
+    const real = { pointer: CAM.pointer, visible: CAM.visible },
+      gray = 'rgb(168, 168, 168)',
+      draw = (page, background) => {
+        CAM.pointer = { background, backgroundGray: 168, mmPerPixel: 0.3, check() {}, drawMarks() {} };
+        G.testPage = page;
+        DRAWN.on = true;
+        renderCamTest();
+        DRAWN.on = false;
+        return DRAWN.splice(0);
+      },
+      ground = calls => calls.find(c => c.call === 'fillRect').fillStyle;
+    CAM.visible = () => false;
+    G.camTest = true;
+    G.testHits = [{ x: 7, y: 9 }];
+    resetMeasure();
+    // Amounts in mm: good, fair and bad
+    CHECK.dots = [0.2, 1, 3].map((x, i) => ({ x: 100 * (i + 1), y: 50, e: { x, y: 0 } }));
+    const pattern = draw('mess', gray),
+      rings = CHECK.dots.map(d => pattern.find(c => c.call === 'arc' && c.args[0] === d.x && c.args[1] === d.y)),
+      widths = rings.map(r => r.lineWidth),
+      inside = rings.map(r => r.args[2] - r.lineWidth / 2),
+      target = draw('scheibe', gray),
+      at = target.filter(c => c.call === 'arc' && c.args[0] === W / 2 + 7 && c.args[1] === Hh / 2 + 9),
+      grounds = [pattern, target, draw('mess', null), draw('scheibe', null)].map(ground);
+    resetMeasure();
+    G.camTest = false;
+    G.testHits = [];
+    Object.assign(CAM, real);
+    return (
+      grounds.join('|') === [gray, gray, C.testBg, C.testBg].join('|') &&
+      widths[0] < widths[1] &&
+      widths[1] < widths[2] &&
+      inside.every(r => Math.abs(r - inside[0]) < 1e-9) &&
+      at.length === 2 &&
+      at[0].args[2] > at[1].args[2]
+    );
   }),
 );
 check(
