@@ -5,6 +5,8 @@
 /* ======================================================================
    Central constants: appearance
    ====================================================================== */
+// Colors that more than one part of the appearance uses
+const TONES = { white: '#ffffff', lemon: '#ffe14d', aqua: '#7dfff0', ice: '#a8d8ff', coral: '#ff8a3d', rose: '#ff9ac0' };
 const THEME = {
   css: {
     bg: '#101318',
@@ -25,6 +27,8 @@ const THEME = {
     'shade-mid': 'rgba(17, 27, 58, .62)',
     'shade-soft': 'rgba(17, 27, 58, 0)',
     'on-photo': '#e3e8ef',
+    'shadow-list': 'rgba(0, 0, 0, 0.6)',
+    'shadow-title': 'rgba(0, 0, 0, 0.5)',
     glass: 'rgba(16, 19, 24, .88)',
     radius: '8px',
     'radius-lg': '12px',
@@ -114,7 +118,7 @@ const THEME = {
     gold: '#ffd95a',
     goldDark: '#e08f1f',
     string: 'rgba(255,255,255,0.75)',
-    balloons: ['#ff4668', '#3fa9ff', '#ffc62e', '#35c873', '#b06bff', '#ff8a3d'],
+    balloons: ['#ff4668', '#3fa9ff', '#ffc62e', '#35c873', '#b06bff', TONES.coral],
     water: ['#6fdcff', '#1f8fe8'],
     turf: ['#a4ee5c', '#2fa84a'],
     waveEdge: 'rgba(255,255,255,0.7)',
@@ -136,18 +140,18 @@ const THEME = {
     stripeWhite: '#fff6e6',
     teddies: [
       [470, '#e09a55'],
-      [610, '#ff9ac0'],
+      [610, TONES.rose],
       [750, '#7cc4ff'],
     ],
     // Space
     space: ['#0a0824', '#1c1150', '#3a1a6e'],
     nebula: ['rgba(255,80,170,0.30)', 'rgba(70,150,255,0.30)', 'rgba(120,80,255,0.32)', 'rgba(40,220,200,0.20)'],
-    spaceStars: ['#ffffff', '#ffe9a8', '#a8d8ff', '#ffb8e0'],
+    spaceStars: ['#ffffff', '#ffe9a8', TONES.ice, '#ffb8e0'],
     planet: ['#ffc46b', '#ff7a5c', '#8a2f7a'],
     planetRing: 'rgba(255,230,170,0.75)',
     moon: ['#dfe4ff', '#8f95cf'],
     crater: 'rgba(60,60,130,0.35)',
-    beam: '#7dfff0',
+    beam: TONES.aqua,
     // Retro: few solid colors as on old consoles
     retroBg: '#05030f',
     retroText: '#f8f8f8',
@@ -160,10 +164,17 @@ const THEME = {
     scanline: 'rgba(0,0,0,0.16)',
     rail: '#8f979e',
     // Maze: colors of the wall parts, the same on every level
-    mazeParts: { lamp: '#fff6c8', mark: '#ffe14d', doorLight: ['#7dff8a', '#2fb552'], doorGap: '#1c120a', doorWood: '#a8622c' },
+    mazeParts: { lamp: '#fff6c8', mark: TONES.lemon, doorLight: ['#7dff8a', '#2fb552'], doorGap: '#1c120a', doorWood: '#a8622c' },
     // Maze: one set of colors per level, then from the beginning
     maze: [
-      { wall: '#7a5cd6', joint: '#33246b', accent: '#ff8a3d', floor: ['#3f7fae', '#346a95'], ceil: ['#2b2058', '#241a4c'], fog: '#120a2a' },
+      {
+        wall: '#7a5cd6',
+        joint: '#33246b',
+        accent: TONES.coral,
+        floor: ['#3f7fae', '#346a95'],
+        ceil: ['#2b2058', '#241a4c'],
+        fog: '#120a2a',
+      },
       { wall: '#2f9f8f', joint: '#124a48', accent: '#ffd24a', floor: ['#a9744a', '#8f5f3a'], ceil: ['#17413f', '#123634'], fog: '#071f22' },
       { wall: '#d8763f', joint: '#6b2c18', accent: '#4be0ff', floor: ['#6d7f4a', '#5b6c3c'], ceil: ['#4a2416', '#3d1d12'], fog: '#241008' },
       { wall: '#4a7fe0', joint: '#1a3270', accent: '#ff6fa5', floor: ['#8a5fb0', '#754e98'], ceil: ['#1a2c5c', '#15244c'], fog: '#0a1230' },
@@ -181,6 +192,39 @@ const THEME = {
     haloLight: 'rgba(255,255,255,0.75)',
     preview: ['#7f9a5c', '#4a5a66'],
   },
+  // Colors of the sidebar in each look. The stylesheet knows them as --comic-... and --retro-..., see CSS_SHARED.
+  // --retro-bg, --retro-green and --retro-text are not here, they belong to the scenes in the retro look
+  looks: {
+    comic: {
+      pink: '#ff8ac2',
+      violet: '#8a6bff',
+      blue: '#3fb4ff',
+      cream: '#ffe7bd',
+      soft: '#5b4470',
+      accent2: '#d3145a',
+      score: '#e0195f',
+      head: '#7a3fe0',
+      points: '#ffd23f',
+      key: TONES.aqua,
+    },
+    retro: {
+      panel2: '#14103a',
+      line: '#4b5bff',
+      muted: TONES.ice,
+      bright: TONES.lemon,
+      key: '#ff4a4a',
+      'on-key': TONES.white,
+    },
+  },
+  // Illumination of the sights. core: color of the line, hot: overexposed center, glow: light around it, as red, green, blue without rgb().
+  // The values imitate common red (650 nm) and green (525 nm) diodes
+  leds: {
+    rot: { core: '#ff2414', hot: '#ffc9b8', glow: '255,30,12' },
+    gruen: { core: '#2dff52', hot: '#e6ffe2', glow: '40,255,90' },
+    bernstein: { core: '#ffa31a', hot: '#fff0c8', glow: '255,150,20' },
+  },
+  // Bubbles with onomatopoeia in the comic look
+  burst: [TONES.lemon, TONES.coral, TONES.aqua, TONES.rose],
   // Test pattern of the camera setup
   measure: {
     grid: '#1d2733',
@@ -227,6 +271,9 @@ const CSS_SHARED = {
   'retro-bg': THEME.scene.retroBg,
   'retro-green': THEME.scene.retroGreen,
   'retro-text': THEME.scene.retroText,
+  ...Object.fromEntries(
+    Object.entries(THEME.looks).flatMap(([look, colors]) => Object.entries(colors).map(([k, v]) => [look + '-' + k, v])),
+  ),
 };
 // Result: number of confetti pieces, duration of their fall and largest delay in s, largest rotation in turns
 const RESULT = { confetti: 40, fall: [2.2, 4.2], wait: 1.2, turn: 2 };
@@ -236,8 +283,8 @@ const CARD_ART = {
     bude: ['#ff4d86', '#3a55d9'],
     weltraum: ['#2b1a6b', '#0a0824'],
     laufend: ['#ff9a4d', '#c4452f'],
-    invasion: ['#05030f', '#05030f'],
-    flug: ['#5cc8ff', '#5cc8ff'],
+    invasion: [THEME.scene.retroBg, THEME.scene.retroBg],
+    flug: [THEME.scene.retroSky, THEME.scene.retroSky],
     gelaende: ['#6aa5d8', '#557d30'],
     stern: ['#7fd06a', '#2f8a4a'],
     ringe: ['#4aa8ff', '#2f5fd0'],

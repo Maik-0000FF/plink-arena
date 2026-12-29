@@ -102,6 +102,7 @@ const SKINS = {
   pixKristall: 'kristall',
 };
 const FALL = { time: 0.25, angle: 84 };
+// colors: ink of the pixel figures by letter. Part of their drawing like the colors above, so they are not tied to the ones of the theme
 const PIXEL = {
   unit: 8,
   frameTime: 0.45,
@@ -399,7 +400,7 @@ const COMIC_BURST = {
   wide: 1.45,
   tilt: 0.22,
   pop: 0.12,
-  colors: ['#ffe14d', '#ff8a3d', '#7dfff0', '#ff9ac0'],
+  colors: THEME.burst,
 };
 const FX = {
   shards: 14,

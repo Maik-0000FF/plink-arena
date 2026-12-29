@@ -3,49 +3,37 @@
 /* Appearance of the sidebar in each look, the menus always stay the same */
 body[data-look='comic'] #panel {
   color: var(--text);
-  --bg: #6a4be0;
-  --bg2: #ff8ac2;
   --panel: var(--paper);
-  --panel2: #ffe7bd;
+  --panel2: var(--comic-cream);
   --line: var(--ink);
   --text: var(--ink);
-  --muted: #5b4470;
-  --accent: #ff3d7f;
-  --accent2: #d3145a;
-  --on-accent: #ffffff;
-  --glow: rgba(255, 225, 77, 0.55);
-  --glass: rgba(255, 248, 234, 0.94);
+  --muted: var(--comic-soft);
+  --accent2: var(--comic-accent2);
   --radius: 16px;
   --radius-lg: 24px;
   --font: var(--font-comic);
   --look-ink: var(--ink);
-  --look-soft: #5b4470;
+  --look-soft: var(--comic-soft);
 }
 body[data-look='retro'] #panel {
   color: var(--text);
-  --bg: var(--retro-bg);
-  --bg2: var(--retro-bg);
   --panel: var(--retro-bg);
-  --panel2: #14103a;
-  --line: #4b5bff;
+  --panel2: var(--retro-panel2);
+  --line: var(--retro-line);
   --text: var(--retro-text);
-  --muted: #a8d8ff;
-  --accent: var(--retro-green);
-  --accent2: #ffe14d;
-  --on-accent: var(--retro-bg);
-  --glow: transparent;
-  --glass: var(--retro-bg);
+  --muted: var(--retro-muted);
+  --accent2: var(--retro-bright);
   --radius: 0px;
   --radius-lg: 0px;
   --font: var(--mono);
   --look-ground: var(--retro-bg);
-  --look-bright: #ffe14d;
+  --look-bright: var(--retro-bright);
   --look-signal: var(--retro-green);
   --look-ink: var(--retro-text);
 }
 /* Comic: colorful cards with a thick outline */
 body[data-look='comic'] #panel {
-  background: linear-gradient(180deg, #ff8ac2, #8a6bff 55%, #3fb4ff);
+  background: linear-gradient(180deg, var(--comic-pink), var(--comic-violet) 55%, var(--comic-blue));
   font-family: var(--font);
   gap: 14px;
   border-left: 5px solid var(--look-ink);
@@ -64,10 +52,10 @@ body[data-look='comic'] .p-title {
 body[data-look='comic'] .p-big {
   font-size: 38px;
   font-weight: 900;
-  color: #e0195f;
+  color: var(--comic-score);
 }
 body[data-look='comic'] .p-head {
-  color: #7a3fe0;
+  color: var(--comic-head);
   font-size: 17px;
   font-weight: 800;
 }
@@ -82,7 +70,7 @@ body[data-look='comic'] .p-row .v {
   font-weight: 800;
 }
 body[data-look='comic'] .p-pts .v {
-  background: #ffd23f;
+  background: var(--comic-points);
   border: 3px solid var(--look-ink);
   border-radius: 99px;
   min-width: 42px;
@@ -90,7 +78,7 @@ body[data-look='comic'] .p-pts .v {
   line-height: 1.5;
 }
 body[data-look='comic'] .keys b {
-  background: #7dfff0;
+  background: var(--comic-key);
   color: var(--look-ink);
   border: 3px solid var(--look-ink);
   border-radius: 10px;
@@ -120,8 +108,8 @@ body[data-look='retro'] :is(.p-row .k, .p-note) {
   color: var(--muted);
 }
 body[data-look='retro'] .keys b {
-  background: #ff4a4a;
-  color: #ffffff;
+  background: var(--retro-key);
+  color: var(--retro-on-key);
   border: 0;
   border-radius: 0;
 }
