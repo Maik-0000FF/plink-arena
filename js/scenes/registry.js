@@ -52,7 +52,7 @@ const SCENES = {
   space: { fov: stageFov, pos: t => flipY(spacePos(t)), paint: paintSpace, draw: drawSpace, update: updateSpace },
   maze: { fov: stageFov, pos: t => ({ x: t.x, y: t.y }), paint: () => {}, draw: drawMaze, update: updateMaze, covers: mazeCovers },
   invasion: { fov: stageFov, pos: flipY, paint: paintInvasion, draw: drawInvasion, update: updateInvasion },
-  flight: { fov: stageFov, pos: flipY, paint: paintFlight, draw: drawFlight, update: updateFlight },
+  flight: { fov: stageFov, pos: flipY, paint: paintFlight, draw: drawFlight, update: updateFlight, covers: flightCovers },
 };
 function flipY(p) {
   return { x: p.x, y: -p.y };

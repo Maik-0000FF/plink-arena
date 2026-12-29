@@ -306,7 +306,7 @@ const INVASION = {
   beats: [1, 0.89, 0.8, 0.75],
 };
 // spread: share of half the width where birds start, delay: seconds between two of them, climb: least upward speed at the start as a share
-// heading: least and largest angle to the horizontal in rad. When a bird leaves: slowing keeps this share of its sideways speed per step,
+// heading: least and largest angle to the horizontal in rad. When a bird leaves: slowing: share of its sideways speed that is left after one second,
 // out: how far above the picture it has escaped. first: seconds until the first birds. grass: height above the ground that hides the birds
 const FLIGHT = {
   perWave: 2,
@@ -314,7 +314,7 @@ const FLIGHT = {
   delay: 0.5,
   climb: 0.4,
   heading: [0.25, 0.9],
-  slowing: 0.98,
+  slowing: 0.3,
   out: 80,
   first: 1,
   grass: 20,

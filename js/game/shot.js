@@ -86,6 +86,7 @@ function targetHit(shot, t) {
   if (!currentLane().targets.some(standing)) endRound();
 }
 function targetMissed(shot) {
+  G.run.streak = 0;
   shot.label = T('Vorbei');
   const [x, y] = toScreen(shot.aimX, shot.aimY);
   G.fx.push({ kind: 'puff', t: G.time, dur: FX.puffTime, x, y });

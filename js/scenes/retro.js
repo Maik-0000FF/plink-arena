@@ -103,14 +103,20 @@ function updateInvasion(ln, dt) {
   const full = swarm.length / (I.rows.length * I.cols),
     pace = ((I.pace[1] + (I.pace[0] - I.pace[1]) * full) * I.faster ** (r.wave - 1)) / level().speed;
   if (G.time - ln.stepT < pace) return;
-  ln.stepT = G.time;
-  ln.beat = (ln.beat || 0) + 1;
+  // Time left over counts for the next step, so the pace is the same on every screen. A slow one takes several steps in one picture
+  while (G.time - ln.stepT >= pace) {
+    ln.stepT += pace;
+    ln.beat = (ln.beat || 0) + 1;
+    if (swarm.some(t => t.x * ln.dir > edge)) {
+      ln.dir *= -1;
+      for (const t of swarm) t.y += I.drop;
+    } else for (const t of swarm) t.x += ln.dir * I.step;
+    if (swarm.some(t => t.y > I.base - I.near)) {
+      if (loseLife('Ein Leben verloren')) resetInvasion(ln);
+      break;
+    }
+  }
   AUDIO.play('schritt', 0, I.beats[ln.beat % I.beats.length]);
-  if (swarm.some(t => t.x * ln.dir > edge)) {
-    ln.dir *= -1;
-    for (const t of swarm) t.y += I.drop;
-  } else for (const t of swarm) t.x += ln.dir * I.step;
-  if (swarm.some(t => t.y > I.base - I.near) && loseLife('Ein Leben verloren')) resetInvasion(ln);
 }
 function paintInvasion(c, V) {
   if (G.look !== 'retro') {
@@ -162,6 +168,11 @@ function flock() {
     return t;
   });
 }
+// Upper edge of the grass in mm, y down. It hides the birds, and what it hides cannot be hit. y of the shot in mm, up
+const grassTop = () => FLIGHT.ground - FLIGHT.grass;
+function flightCovers(t, x, y) {
+  return -y > grassTop();
+}
 function makeFlight() {
   return newLane({ type: 'flight', d: BOOTH.dist, targets: [], nextT: FLIGHT.first });
 }
@@ -174,7 +185,7 @@ function updateFlight(ln, dt) {
     const leaving = G.time - t.born > F.stay;
     if (leaving) {
       t.vy = -1;
-      t.vx *= F.slowing;
+      t.vx *= F.slowing ** dt;
     } else if (G.time > t.turnT) birdHeading(t);
     t.x += t.vx * t.speed * dt;
     t.y += t.vy * t.speed * dt;
@@ -266,7 +277,7 @@ function paintFlight(c, V) {
   retroGround(c, W, Hh, V.cy + (FLIGHT.ground * V.k) / V.d, p);
 }
 function drawFlight(V) {
-  const y = V.cy + ((FLIGHT.ground - FLIGHT.grass) * V.k) / V.d;
+  const y = V.cy + (grassTop() * V.k) / V.d;
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, W, y);
