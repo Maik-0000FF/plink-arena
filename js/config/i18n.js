@@ -359,8 +359,7 @@ const EN = {
   'Mach den Raum heller oder stelle den Bildschirm dunkler': 'Brighten the room or turn down the screen brightness',
   'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder':
     'Brighten the room: in dim light many cameras deliver fewer frames',
-  'Nutze „Linse einmessen“ und stelle dort die Bildschirmdiagonale ein':
-    'Enter your screen diagonal under Settings and use “Calibrate lens”',
+  'Nutze „Linse einmessen“ und stelle dort die Bildschirmdiagonale ein': 'Use “Calibrate lens” and set your screen diagonal there',
   'Die Kamera liefert nur {0} Bilder je Sekunde': 'The camera delivers only {0} frames per second',
   'Einrichtung': 'Setup',
   'Kamerabildrate': 'Camera frame rate',

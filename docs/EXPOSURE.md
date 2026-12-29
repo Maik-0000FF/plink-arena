@@ -61,7 +61,7 @@ Half the time allows twice the speed, and being closer helps too. Take the numbe
 
 The time is given in steps of 0.1 ms, so 80 means 8 ms. In `auto_exposure`, 1 is the manual mode. If the names differ on your system, use those from step 2.
 
-**Windows:** in the software of the camera maker or in the driver settings of the camera. Many drivers count in powers of two: -7 means 1/128 s, which is about 8 ms, -6 about 16 ms and -8 about 4 ms.
+**Windows:** in the software of the camera maker or in the driver settings of the camera. Many drivers count in powers of two: -7 means 1/128 s, which is about 8 ms, -6 about 16 ms and -8 about 4 ms. This has not been tried with the game.
 
 **macOS:** with the software of the camera maker, if it offers the exposure time. This has not been tried with the game.
 
@@ -78,7 +78,7 @@ A camera with autofocus looks for the sharpest picture again when it is moved. U
 
 On older systems the first one is called `focus_auto`. `v4l2-ctl -d /dev/video0 --list-ctrls` shows the names, the range and the steps of your camera. With many cameras a small value means far away. Open **Set up camera**, hold the camera at your usual distance and try values until the marks in the small picture are sharp.
 
-**Windows:** in the software of the camera maker, or in the properties of the camera on the tab **Camera Control**: clear **Auto** next to **Focus** and move the slider until the marks are sharp. The exposure is on the same tab.
+**Windows:** in the software of the camera maker, or in the properties of the camera on the tab **Camera Control**: clear **Auto** next to **Focus** and move the slider until the marks are sharp. The exposure is on the same tab. This has not been tried with the game.
 
 **macOS:** with the software of the camera maker, if it offers the focus. This has not been tried with the game.
 
