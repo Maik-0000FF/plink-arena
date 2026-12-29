@@ -131,7 +131,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -378,7 +378,9 @@ check(
         const lane = G.run.lane,
           { targets } = lane,
           first = { x: targets[0].x, y: targets[0].y };
-        while (targets[0].y === first.y && (lane.beat ?? 0) < 200) {
+        // Longer than any formation needs, so that the test ends without steps as well
+        const until = G.time + 200 * INVASION.pace[0];
+        while (targets[0].y === first.y && G.time < until) {
           G.time += 0.01;
           update(0);
         }
@@ -551,6 +553,24 @@ check(
   }),
 );
 check(
+  'Pixel Invasion: even in very high waves not faster than the shortest time between two steps',
+  inGame(() => {
+    startGame('invasion');
+    const ln = currentLane();
+    G.run.wave = 30;
+    G.time = 0;
+    ln.stepT = 0;
+    ln.shipT = Infinity;
+    ln.targets = ln.targets.slice(0, 1);
+    ln.targets[0].y = -1e6;
+    for (let i = 1; i <= 288; i++) {
+      G.time = i / 144;
+      updateInvasion(ln, 1 / 144);
+    }
+    return Math.abs(ln.beat - 2 / INVASION.least) <= 1;
+  }),
+);
+check(
   'Pixel Invasion: a formation at the ground costs one life, also when several steps fall into one picture',
   inGame(() => {
     startGame('invasion');
@@ -562,14 +582,18 @@ check(
     for (const t of ln.targets) t.y = INVASION.base;
     updateInvasion(ln, 0.05);
     const again = G.run.lives === 2 && ln.stepT > G.time;
-    // The last one is not lost twice
+    // The last one is not lost twice, and the tone of a step does not mix with the end of the game
+    const played = [],
+      real = AUDIO.play;
+    AUDIO.play = name => played.push(name);
     G.run.lives = 1;
     ln.stepT = 0;
     for (const t of ln.targets) t.y = INVASION.base;
     updateInvasion(ln, 0.05);
     const { lives } = G.run;
+    AUDIO.play = real;
     G.finale = null;
-    return again && lives === 0;
+    return again && lives === 0 && !played.includes('schritt');
   }),
 );
 check(
@@ -602,13 +626,13 @@ check(
     const ln = currentLane();
     ln.targets = flock().slice(0, 1);
     const [t] = ln.targets,
-      edge = FLIGHT.ground - FLIGHT.grass,
+      edge = grassTop(),
       // Shot in the middle of the bird, d mm above the edge of the grass
       hit = d => {
         Object.assign(t, { x: 0, y: edge - d, born: G.time - 1, flip: false });
         return hitTarget(t, 0, (d - edge) / t.s);
       };
-    return hit(5) && !hit(-5);
+    return hit(5) && hit(0) && !hit(-1) && !hit(-5);
   }),
 );
 check(

@@ -101,10 +101,10 @@ function updateInvasion(ln, dt) {
     return;
   }
   const full = swarm.length / (I.rows.length * I.cols),
-    pace = ((I.pace[1] + (I.pace[0] - I.pace[1]) * full) * I.faster ** (r.wave - 1)) / level().speed;
+    pace = Math.max(I.least, ((I.pace[1] + (I.pace[0] - I.pace[1]) * full) * I.faster ** (r.wave - 1)) / level().speed);
   if (G.time - ln.stepT < pace) return;
   // Time left over counts for the next step, so the pace is the same on every screen. A slow one takes several steps in one picture
-  while (G.time - ln.stepT >= pace) {
+  do {
     ln.stepT += pace;
     ln.beat = (ln.beat || 0) + 1;
     if (swarm.some(t => t.x * ln.dir > edge)) {
@@ -112,10 +112,11 @@ function updateInvasion(ln, dt) {
       for (const t of swarm) t.y += I.drop;
     } else for (const t of swarm) t.x += ln.dir * I.step;
     if (swarm.some(t => t.y > I.base - I.near)) {
-      if (loseLife('Ein Leben verloren')) resetInvasion(ln);
-      break;
+      if (!loseLife('Ein Leben verloren')) return;
+      // Its first step comes later, which ends the loop
+      resetInvasion(ln);
     }
-  }
+  } while (G.time - ln.stepT >= pace);
   AUDIO.play('schritt', 0, I.beats[ln.beat % I.beats.length]);
 }
 function paintInvasion(c, V) {
@@ -168,8 +169,13 @@ function flock() {
     return t;
   });
 }
-// Upper edge of the grass in mm, y down. It hides the birds, and what it hides cannot be hit. y of the shot in mm, up
+// Upper edge of the grass in mm, y down
 const grassTop = () => FLIGHT.ground - FLIGHT.grass;
+/* Covered: what the grass hides cannot be hit. x and y of the shot in mm from the center, y up
+   Place of the shot                 Result
+   above the edge of the grass       free
+   exactly on the edge               free
+   below it                          covered */
 function flightCovers(t, x, y) {
   return -y > grassTop();
 }
