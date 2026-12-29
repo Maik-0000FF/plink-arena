@@ -31,6 +31,9 @@ All notable changes to Plink Arena are listed here. The format follows
 - Without the camera, lengths in millimeters are right in fullscreen at any zoom
 - Knockdown Range: every order of the distances has the same chance
 - When the browser refuses fullscreen, the settings say so
+- Pixel Invasion has the same pace on every screen. Before, high waves were slower than meant, most of all on slow screens, so best results are a little harder to beat now. The formation takes at most 60 steps per second
+- Pixel Flight: leaving birds fly the same way on every screen, and the part of a bird that the grass hides cannot be hit any more
+- A miss ends a series of hits, the tone starts at the bottom again
 
 ## [0.2.0] - 2026-12-23
 

@@ -279,7 +279,7 @@ const FENCE = {
 // pace: of the swaying up and down in rad per s
 const SPACE = { margin: 160, top: -430, bottom: 400, pace: 1.6 };
 // shipIn, shipOut: how far beyond the edge of the picture the ship appears and is gone. near: this far above base the formation costs a life
-// resetWait: seconds until a new formation moves, beats: pitch of the steps, one after the other
+// least: shortest time between two steps in s, otherwise the last figures of high waves could hardly be hit. resetWait: seconds until a new formation moves, beats: pitch of the steps, one after the other
 // Rows from top to bottom, step and drop in mm, edge: distance from the edge of the picture where the formation turns, travel: least way to each side in narrow windows, pace: seconds per step with a full and with an almost empty formation
 const INVASION = {
   rows: ['pixQualle', 'pixKaefer', 'pixKaefer', 'pixKrake'],
@@ -293,6 +293,7 @@ const INVASION = {
   step: 30,
   drop: 52,
   pace: [0.42, 0.06],
+  least: 1 / 60,
   faster: 0.82,
   base: 400,
   shipEvery: 14,
@@ -306,7 +307,7 @@ const INVASION = {
   beats: [1, 0.89, 0.8, 0.75],
 };
 // spread: share of half the width where birds start, delay: seconds between two of them, climb: least upward speed at the start as a share
-// heading: least and largest angle to the horizontal in rad. When a bird leaves: slowing keeps this share of its sideways speed per step,
+// heading: least and largest angle to the horizontal in rad. When a bird leaves: slowing: share of its sideways speed that is left after one second,
 // out: how far above the picture it has escaped. first: seconds until the first birds. grass: height above the ground that hides the birds
 const FLIGHT = {
   perWave: 2,
@@ -314,7 +315,7 @@ const FLIGHT = {
   delay: 0.5,
   climb: 0.4,
   heading: [0.25, 0.9],
-  slowing: 0.98,
+  slowing: 0.3,
   out: 80,
   first: 1,
   grass: 20,
