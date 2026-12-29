@@ -92,7 +92,8 @@ const page = vm.createContext({
     },
   },
 });
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// Scripts in a comment are not loaded
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
 // main.js starts the frame loop and builds the menus, the test needs neither
 const scripts = [...html.matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]).filter(file => file !== 'js/main.js');
 for (const file of scripts) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), page, { filename: file });

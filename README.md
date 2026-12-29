@@ -181,13 +181,13 @@ This is a game for a camera controller. Never use a real weapon, an airgun or an
 
 ## Development
 
-There is no build step, and the game itself needs no packages. The tests run without a browser and need only Node.js:
+There is no build step, and the game itself needs no packages. The tests run without a browser and need only [Node.js](https://nodejs.org) 22.18 or later:
 
 ```
 node --run test
 ```
 
-Lint and formatting need two tools. `pnpm install` gets them once, then one command checks everything, as the CI does:
+Lint and formatting need two tools. With [pnpm](https://pnpm.io), `pnpm install` gets them once, then one command checks everything, as the CI does:
 
 ```
 node --run check
