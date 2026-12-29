@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ![The camera setup page](assets/pages/camera-setup.webp)
 
-*The setup page as it opens before the first game: the test pattern on the left, the four steps and the three items in the sidebar. The camera picture in the sidebar is drawn for this screenshot, it does not come from a real camera. That is why the errors are smaller than you will see with yours. The test pattern now shows a thin cross instead of the crosshair in the pictures, and it is gray while the camera controls the exposure itself.*
+*The setup page as it opens before the first game: the test pattern on the left, the four steps and the three items in the sidebar. The page is gray because the camera controls the exposure itself, with a fixed exposure it is black. The camera picture in the sidebar is drawn for this screenshot, it does not come from a real camera. That is why the errors are smaller than you will see with yours.*
 
 ## Why
 
@@ -48,6 +48,11 @@ The millimeters are only right if the **screen diagonal** under **Settings** mat
 ## Getting it accurate
 
 - **Calibrate lens:** every camera sees a different angle, and the game needs to know it. Press the button, set the size and shape of your screen and press **Start**. Then move the whole camera to the left, right, up and down, keep aiming at the center and hold still for a moment in between. Turning it on the spot is not enough. The page checks off the directions that are done. On a curved monitor this also measures the curve radius. At the end the game shows the distance it has calculated. Check it with a tape measure, from the lens to the center of the screen.
+
+  | 1. Prepare | 2. Measure | 3. Check |
+  |---|---|---|
+  | ![Screen settings and what to watch for, with the button Start](assets/pages/calibrate-prepare.webp) | ![Left and right are done, up and down are still missing](assets/pages/calibrate-measure.webp) | ![Field of view and calculated distance](assets/pages/calibrate-result.webp) |
+
 - **Measure latency:** the center dot goes dark four times, and the game measures how long it takes until the camera reports it.
 - **Screen shape:** if you know the radius of your curved monitor, choose "Curved" and enter it. The setting "Automatic" estimates the curve from the camera image, and **Calibrate lens** measures it.
 - **Exposure:** fast movements stay sharp only with a short exposure time. In Chromium based browsers the game sets it, if the camera supports it. In other browsers you can set a fixed time of about 8 ms in the settings of the camera and choose "Fixed" under **Settings**. If that is not possible and the crosshair disappears during fast movements, turn on **Brighten dark scenes**: a dark screen makes the camera expose longer. The colors become paler, so it is off by default. [Finding the right exposure time](EXPOSURE.md) has the measurements and the steps for your own camera.

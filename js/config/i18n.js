@@ -370,10 +370,10 @@ const EN = {
   'Vor dem ersten Spiel, in vier Schritten:': 'Before your first game, in four steps:',
   'Richte die Kamera auf den Bildschirm, bis alle vier weißen Eckmarken im Kamerabild sind.':
     'Point the camera at the screen until all four white corner marks are in the camera image.',
-  'Bewege die Kamera: Das Fadenkreuz folgt ihr. Du musst nichts treffen.':
-    'Move the camera: the crosshair follows it. You do not need to hit anything.',
-  'Zeigt das Fadenkreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.':
-    'If the crosshair is not where you are aiming, aim at the dot in the center and press C.',
+  'Bewege die Kamera: Das Kreuz folgt ihr. Du musst nichts treffen.':
+    'Move the camera: the cross follows it. You do not need to hit anything.',
+  'Zeigt das Kreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.':
+    'If the cross is not where you are aiming, aim at the dot in the center and press C.',
   'Stehen die Anzeigen unten auf Grün oder Gelb, drücke „Weiter zum Spiel“.':
     'When the items below are green or yellow, press “Continue to the game”.',
   'Richte die Kamera auf den Bildschirm': 'Point the camera at the screen',
