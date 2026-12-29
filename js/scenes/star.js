@@ -61,7 +61,7 @@ function drawStand(c, m) {
 function starArms(c, th) {
   const A = STAR.arm;
   for (let i = 0; i < STAR.plates; i++) {
-    const a = th + (i * 2 * Math.PI) / STAR.plates,
+    const a = th + (i * TAU) / STAR.plates,
       lit = Math.cos(a + Math.PI / 4);
     c.save();
     c.rotate(a);

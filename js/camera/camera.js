@@ -194,7 +194,7 @@ const CAM = {
     if (p) this.dist = p.distance;
     this.stats = this.pointer.stats;
     this.fps = this.stats.fps;
-    if (now - this.checkedAt < 1000) return;
+    if (now - this.checkedAt < CAMERA.checkEvery) return;
     this.checkedAt = now;
     this.watchSpeed();
     if (this.inWorker && !this.stats.inWorker && G.running)
@@ -382,7 +382,7 @@ function startCamTest(first = false) {
   G.testHits = [];
   G.msg = null;
   G.time = 0;
-  document.getElementById('menu').classList.add('hidden');
+  byId('menu').classList.add('hidden');
   clearPanel();
   setInFront(true);
   setupSection(first);

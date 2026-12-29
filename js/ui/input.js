@@ -82,7 +82,7 @@ function setPaused(on) {
   byId('pauseNote').textContent = '';
   G.paused = on;
   setInFront(!on);
-  document.getElementById('pause').classList.toggle('hidden', !on);
+  byId('pause').classList.toggle('hidden', !on);
   if (on) {
     AUDIO.stopLoop();
     showPauseKeys(false);
@@ -134,7 +134,7 @@ function buildOverlays() {
   const row = el('div', 'btnrow');
   byId('pauseKeys').append(row);
   UI.button(row, { label: T('Zurück'), onClick: () => showPauseKeys(false) });
-  pauseButton(document.getElementById('stage')).id = 'pauseBtn';
+  pauseButton(byId('stage')).id = 'pauseBtn';
   UI.button(rb, { label: T('Noch einmal spielen'), primary: true, onClick: startRun });
   UI.button(rb, { label: T('Spiel wählen'), onClick: () => showMenu('spiele') });
   UI.button(rb, { label: T('Hauptmenü'), onClick: () => showMenu('haupt') });

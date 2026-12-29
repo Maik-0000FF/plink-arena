@@ -5,7 +5,7 @@
 /* ======================================================================
    Drawing: figures
    ====================================================================== */
-const cv = document.getElementById('view'),
+const cv = byId('view'),
   ctx = cv.getContext('2d');
 const C = THEME.canvas,
   S = THEME.scene;
@@ -63,7 +63,7 @@ function shade(hex, f) {
 function circle(c, x, y, r, fill) {
   c.fillStyle = fill;
   c.beginPath();
-  c.arc(x, y, r, 0, Math.PI * 2);
+  c.arc(x, y, r, 0, TAU);
   c.fill();
 }
 function linear(c, x0, y0, x1, y1, stops) {
@@ -76,7 +76,7 @@ function partPath(part) {
   const p = new Path2D();
   if (part.e) {
     const [x, y, rx, ry, rot = 0] = part.e;
-    p.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    p.ellipse(x, y, rx, ry, rot, 0, TAU);
     return p;
   }
   const q = part.p,
@@ -231,7 +231,7 @@ function paintComic(c, { f, K, b, color, sheet, at }) {
     for (const [x, y] of f.eyes) circle(c, x - 5, y + 10, K.cheek, S.cheek);
     c.fillStyle = S.gloss;
     c.beginPath();
-    c.ellipse(-10, -10, 7, 3.4, -0.6, 0, Math.PI * 2);
+    c.ellipse(-10, -10, 7, 3.4, -0.6, 0, TAU);
     c.fill();
   });
   for (const [x, y] of f.eyes) {

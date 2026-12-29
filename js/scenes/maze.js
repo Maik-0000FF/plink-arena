@@ -97,7 +97,7 @@ function mazeTargets(way, wave) {
           .map(([k, F]) => [k, F.weight]),
       ),
     gap = Math.max(MAZE.gapMin, MAZE.gap - MAZE.gapLess * (wave - 1));
-  for (let at = MAZE.firstAt; at < way.length - 1.5; at += gap * rand(0.75, 1.25)) {
+  for (let at = MAZE.firstAt; at < way.length - MAZE.lastAt; at += gap * rand(...MAZE.vary)) {
     const item = Math.random() < MAZE.itemChance,
       fig = choose(item ? MAZE_ITEMS : MAZE_FOES),
       side = (Math.random() < 0.5 ? -1 : 1) * (item ? MAZE.side : rand(0, MAZE.side));
@@ -125,7 +125,7 @@ function updateMaze(ln, dt) {
       if (!loseLife('Erwischt')) return;
     } else if (t.at < ln.q) t.goneT = G.time;
   }
-  if (ln.q > ln.way.length - 1.6) {
+  if (ln.q > ln.way.length - MAZE.end) {
     r.wave++;
     AUDIO.play('bonus');
     r.lane = makeMazeLane();
@@ -141,7 +141,7 @@ function placeFoes(ln, cam) {
     if (!standing(t)) continue;
     const K = MAZE_FOES[t.fig] || MAZE_ITEMS[t.fig],
       p = wayPoint(ln.way, t.at),
-      side = t.side + Math.sin(G.time * 1.8 + t.phase) * K.sway,
+      side = t.side + Math.sin(G.time * MAZE.pace + t.phase) * K.sway,
       x = p.x - p.dy * side - cam.x,
       y = p.y + p.dx * side - cam.y;
     t.depth = x * cam.dx + y * cam.dy;

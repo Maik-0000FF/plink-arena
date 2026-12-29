@@ -5,6 +5,15 @@
 /* ======================================================================
    Helper functions
    ====================================================================== */
+const TAU = Math.PI * 2;
+// One step to each side along both axes. Whether +y is up or down depends on who uses them
+const AXES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+const byId = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];

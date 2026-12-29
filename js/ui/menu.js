@@ -18,8 +18,7 @@ const known = map => v => typeof v === 'string' && Object.hasOwn(map, v);
 function options(map) {
   return Object.entries(map).map(([k, v]) => opt(k, T(v.name || v)));
 }
-const percent = v => T('{0} %', Math.round(v * 100)),
-  byId = id => document.getElementById(id);
+const percent = v => T('{0} %', Math.round(v * 100));
 
 function buildMenu() {
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t);

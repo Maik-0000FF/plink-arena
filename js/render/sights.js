@@ -9,7 +9,6 @@
    All of them tilt with the camera. fixed: part that stays level. lit: glows in the chosen color, center: illuminated center of a black sight. color: key from THEME.sight. draw(p, i): p drawing helper, i readings (see sightInfo)
    rear(p): rear part of a sight with two parts, draw is the front part then. When the player lines them up, both move against each other, see sightPlanes
    ====================================================================== */
-const TAU = Math.PI * 2;
 const SIGHT_GROUPS = { klassisch: 'Klassisch', optik: 'Zielfernrohr', visier: 'Mechanische Visierung', zukunft: 'Futuristisch' };
 // Mil-dot: gap in the center, distance and number of the dots on each arm, end of the thick bars
 const MIL_DOT = { inner: 6, step: 16, dots: 4, outer: 130 };
@@ -257,13 +256,7 @@ const SIGHTS = {
   },
   aus: { name: 'Aus (eigene Visierung am Controller)', group: 'klassisch', draw: () => {} },
 };
-const AXES = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ],
-  LOCK_REACH = 60;
+const LOCK_REACH = 60;
 function sightOptions() {
   return Object.entries(SIGHTS).map(([k, s]) => opt(k, T(SIGHT_GROUPS[s.group]) + ': ' + T(s.name)));
 }
@@ -497,9 +490,10 @@ function sightInfo(V) {
   const A = CAM.aim,
     now = performance.now() / 1000,
     dt = now - SIGHT_MOVE.t;
-  if (dt > 0.02) {
-    const v = dt < 0.5 ? (((Math.hypot(A.sx - SIGHT_MOVE.x, A.sy - SIGHT_MOVE.y) * mmPerPixel()) / Math.max(1, CAM.dist)) * 1000) / dt : 0;
-    SIGHT_MOVE.speed += (v - SIGHT_MOVE.speed) * 0.15;
+  if (dt > UNREST.every) {
+    const v =
+      dt < UNREST.gap ? (((Math.hypot(A.sx - SIGHT_MOVE.x, A.sy - SIGHT_MOVE.y) * mmPerPixel()) / Math.max(1, CAM.dist)) * 1000) / dt : 0;
+    SIGHT_MOVE.speed += (v - SIGHT_MOVE.speed) * UNREST.follow;
     SIGHT_MOVE.x = A.sx;
     SIGHT_MOVE.y = A.sy;
     SIGHT_MOVE.t = now;
