@@ -23,7 +23,7 @@ function mouseAim() {
 window.addEventListener('mousedown', e => {
   if (e.button !== 0 || e.target.closest?.('button, input, #panel')) return;
   if (G.camTest) {
-    if (CAM.visible()) G.testHits.push({ x: CAM.aim.sx, y: CAM.aim.sy });
+    trialShot();
     return;
   }
   if (!G.running || G.paused) return;
@@ -33,15 +33,7 @@ window.addEventListener('keydown', e => {
   // Shortcuts of the browser such as Ctrl+C
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (G.camTest) {
-    if (e.code === 'KeyC') centerCamera();
-    else if (e.code === 'KeyL') nextLight();
-    else if (e.code === 'Digit1' || e.code === 'Digit2') changeLight(e.code === 'Digit2' ? 1 : -1);
-    else if (e.code === 'KeyT') G.testPage = G.testPage === 'mess' ? 'scheibe' : 'mess';
-    else if (e.code === 'KeyX') G.testHits = [];
-    else if (e.code === 'KeyV') {
-      const ids = Object.keys(SIGHTS);
-      G.testSight = ids[(ids.indexOf(G.testSight) + 1) % ids.length];
-    } else if (e.code === 'Escape') showMenu();
+    pressTestKey(e.code);
     return;
   }
   // In the menu Esc leads back one level, open select lists handle it themselves

@@ -10,7 +10,7 @@
    The library measures, this file holds evaluation, instructions and display.
    ====================================================================== */
 const MEASURE = {
-  clear: 4, // radii of the black surroundings that the library draws around a dot, see DOT_RADIUS in its docs/API.md
+  clear: 4, // radii of the black surroundings that the library draws around a dot. A test compares it
   ringAt: 4.4, // ring of the display in radii, outside of them
   grid: 50,
   rings: [25, 50, 100],
@@ -27,6 +27,8 @@ const MEASURE = {
   flashLimit: 1500, // ms
   textAt: [-0.53, -0.2], // Lines of the instructions as shares of half the height, clear of the dots
   cross: { gap: 1, size: 6, width: 1.5 }, // radii of the dots from the middle to the arms and to their ends, line width in pixels
+  darkSize: 2, // radii of the disc that hides the center dot in the latency measurement
+  amountAt: 14, // pixels from the ring to the middle of the amount
   crossDark: 0.3, // from this share of white over the picture the cross is black
 };
 // Instruction for each side that still needs images
@@ -214,6 +216,10 @@ function drawAimCross() {
   ctx.stroke();
   ctx.restore();
 }
+// Height of the amount for a dot at y: towards the middle, on the other side the black edge of the marks may be
+function amountY(y, ring) {
+  return y + (y > Hh / 2 ? -1 : 1) * (ring + MEASURE.amountAt * UI_SCALE);
+}
 // Errors at the dots, below the corner marks and the dots
 function drawErrors() {
   const S1 = THEME.measure,
@@ -239,15 +245,14 @@ function drawErrors() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    // Towards the middle, on the other side the black edge of the marks may be
-    ctx.fillText(fmt(d, 2) + ' mm', x, y + (y > Hh / 2 ? -1 : 1) * (from + 14 * UI_SCALE));
+    ctx.fillText(fmt(d, 2) + ' mm', x, amountY(y, from));
   });
 }
 // Dark center of the latency measurement and the instructions, above the dots
 function drawMeasure() {
   const S1 = THEME.measure;
   stepFlash(performance.now());
-  if (CHECK.dark) circle(ctx, W / 2, Hh / 2, dotRadius() * 2, S1.back);
+  if (CHECK.dark) circle(ctx, W / 2, Hh / 2, dotRadius() * MEASURE.darkSize, S1.back);
   const lines =
     CHECK.lens === null
       ? [CHECK.text, CHECK.hint]

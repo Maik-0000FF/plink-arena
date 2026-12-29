@@ -19,11 +19,13 @@ All notable changes to Plink Arena are listed here. The format follows
 
 - camera-pointer 0.2.1: finds strongly curved screens, follows the marks better when the brightness changes, and gives the camera its own exposure back more reliably
 - The crosshair is drawn below the corner marks. Above them it moved the place the camera finds
-- While measuring the aiming error a thin cross with long arms shows where the camera points. It and the error arrows lie below the marks and dots
+- While measuring the aiming error a thin cross with long arms shows where the camera points. It and the error arrows lie below the marks and dots. Crosshairs and trial shots are on the target, **T** switches to it
 
 ### Fixed
 
 - An open list closes when the page scrolls or the window changes its size, before it stayed behind
+- The slider of the curve radius offers only what fits to the diagonal, before a smaller radius was raised without a word
+- Without the camera, lengths in millimeters are right in fullscreen at any zoom
 
 ## [0.2.0] - 2026-12-23
 

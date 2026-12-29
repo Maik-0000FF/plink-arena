@@ -297,7 +297,7 @@ function buildSettings() {
   M.sightView = UI.picture(a, { label: T('Vorschau des Fadenkreuzes'), draw: c => previewSight(c, M.sight.get()) });
   // Camera and screen
   const c = tabs.kamera,
-    setup = (key, label, min, max, step, value, unit, { hint, exact } = {}) => {
+    setup = (key, label, min, max, step, value, unit, { hint, exact, after } = {}) => {
       const s = store('setup_' + key);
       M[key] = UI.slider(c, {
         label: T(label),
@@ -312,10 +312,11 @@ function buildSettings() {
           store('setup_' + key, v);
           // The measured distortion fits only the values it was measured with
           store('setup_k1', 0);
+          if (after) after();
         },
       });
     };
-  setup('screen', 'Bildschirmdiagonale', 10, 100, 0.5, SETUP.screenInch, T('Zoll'));
+  setup('screen', 'Bildschirmdiagonale', 10, 100, 0.5, SETUP.screenInch, T('Zoll'), { after: fitRadius });
   M.form = UI.choice(c, {
     label: T('Bildschirmform'),
     options: options(SCREEN_FORMS),
@@ -326,10 +327,11 @@ function buildSettings() {
       M.radius.show(v === 'gebogen');
     },
   });
-  setup('radius', 'Biegeradius (z. B. 1500R)', 800, 4000, 10, SETUP.radius, 'mm', {
+  setup('radius', 'Biegeradius (z. B. 1500R)', ...SETUP.radiusSlider, SETUP.radius, 'mm', {
     hint: 'Steht im Datenblatt des Bildschirms. Je kleiner die Zahl, desto stärker ist er gebogen.',
     exact: SETUP.radiusRange,
   });
+  fitRadius();
   M.radius.show(M.form.get() === 'gebogen');
   setup('hfov', 'Bildwinkel der Kamera (waagerecht)', 36, 110, 0.1, SETUP.hfov, '°', { exact: CameraPointer.LENS.fov });
   note(c, 'Der Bildwinkel lässt sich unter „Kamera einrichten“ mit „Linse einmessen“ messen.');
@@ -377,6 +379,19 @@ function buildSettings() {
   }
   // Controls
   controlsList(tabs.steuerung);
+}
+/* The slider of the radius offers only what the screen can have. The radius that was entered stays stored,
+   so it comes back when the diagonal is only moved past a large value
+   Radius entered                     Shown and used
+   possible for the diagonal          as entered, also a measured one beyond the slider
+   too small for the diagonal         the smallest one the slider offers */
+function fitRadius() {
+  const [min, , step] = SETUP.radiusSlider,
+    least = smallestRadius(),
+    from = Math.max(min, Math.ceil(least / step) * step),
+    entered = Number(store('setup_radius')) || SETUP.radius;
+  M.radius.setMin(from);
+  M.radius.set(entered < least ? from : entered);
 }
 // Take over the measured curve of the screen: radius in mm, 0 for flat
 function setScreenCurve(curve) {

@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ![The camera setup page](assets/pages/camera-setup.webp)
 
-*The setup page as it opens before the first game: the test pattern on the left, the four steps and the three items in the sidebar. The camera picture in the sidebar is drawn for this screenshot, it does not come from a real camera. That is why the errors are smaller than you will see with yours. The crosshair is the Post, chosen with **V**.*
+*The setup page as it opens before the first game: the test pattern on the left, the four steps and the three items in the sidebar. The camera picture in the sidebar is drawn for this screenshot, it does not come from a real camera. That is why the errors are smaller than you will see with yours. The test pattern now shows a thin cross instead of the crosshair in the pictures.*
 
 ## Why
 
@@ -28,8 +28,8 @@ Green with ✓ means good, yellow with ! means usable, red with ✗ means that s
 The page opens by itself before your first game. Later you find it as **Set up camera** in the main menu.
 
 1. **Point the camera at the screen** until all four white corner marks are in the camera image. The small camera picture in the sidebar shows what the camera sees, with the detected marks drawn in.
-2. **Move the camera.** The crosshair follows it. You do not need to hit anything.
-3. **If the crosshair is not where you are aiming,** aim at the dot in the center and press **C**. This tells the game which direction counts as straight ahead, which matters when the camera sits at an angle on a controller. It is kept until you reload the page.
+2. **Move the camera.** The thin cross follows it. You do not need to hit anything.
+3. **If the cross is not where you are aiming,** aim at the dot in the center and press **C**. This tells the game which direction counts as straight ahead, which matters when the camera sits at an angle on a controller. It is kept until you reload the page.
 4. **When the items are green or yellow,** press **Continue to the game** or **Done**.
 
 ## The test pattern
@@ -51,7 +51,7 @@ The millimeters are only right if the **screen diagonal** under **Settings** mat
 - **Screen shape:** if you know the radius of your curved monitor, choose "Curved" and enter it. The setting "Automatic" estimates the curve from the camera image, and **Calibrate lens** measures it.
 - **Exposure:** fast movements stay sharp only with a short exposure time. In Chromium based browsers the game sets it, if the camera supports it. In other browsers you can set a fixed time of about 8 ms in the settings of the camera and choose "Fixed" under **Settings**. If that is not possible and the crosshair disappears during fast movements, turn on **Brighten dark scenes**: a dark screen makes the camera expose longer. The colors become paler, so it is off by default. [Finding the right exposure time](EXPOSURE.md) has the measurements and the steps for your own camera.
 - **Distance:** about 1 m works well. You can go closer, but then only one or two marks are in the camera image when you aim at a corner.
-- **T** switches between the test pattern and a target for trial shots, **X** clears the trial shots.
+- **T** switches between the test pattern and a target for trial shots. On the target a click leaves a trial shot, **X** clears them, **V** switches to the next crosshair, **L** changes the illumination, **1** and **2** its brightness.
 
 ![The target for trial shots](assets/pages/camera-target.webp)
 

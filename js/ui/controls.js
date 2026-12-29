@@ -262,6 +262,10 @@ const UI = {
         inp.value = v;
         take(v);
       },
+      // The value stays until the next set()
+      setMin(v) {
+        inp.min = v;
+      },
       setDisabled(d) {
         inp.disabled = d;
         wrap.classList.toggle('off', d);

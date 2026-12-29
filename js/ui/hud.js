@@ -20,10 +20,15 @@ function hudSection(title) {
   panel.append(s);
   return s;
 }
+// Returns the element, fillKeys changes what it lists
 function keyList(list) {
   const keys = el('div', 'keys');
-  for (const [k, t] of list) keys.append(el('b', '', T(k)), el('span', '', T(t)));
+  fillKeys(keys, list);
   hudSection('Steuerung').append(keys);
+  return keys;
+}
+function fillKeys(keys, list) {
+  keys.replaceChildren(...list.flatMap(([k, t]) => [el('b', '', T(k)), el('span', '', T(t))]));
 }
 // Score row with the picture of the figure
 function pointRow(parent, id, K) {

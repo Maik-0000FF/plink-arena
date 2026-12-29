@@ -407,20 +407,49 @@ function startCamTest(first = false) {
     UI.button(g, {
       label: T(label),
       onClick: () => {
-        G.testPage = 'mess';
+        showTestPage('mess');
         run();
       },
     }).classList.add('p-pause');
-  keyList([
-    ['Linksklick', 'Probetreffer'],
+  HUD.testKeys = keyList(testKeys());
+}
+/* Keys of the camera setup. The test pattern shows its own cross, and trial shots would cover its dots
+   Key                                     Test pattern    Target
+   left click, V, L, 1 / 2, X              nothing         as listed
+   C, T, Esc                               as listed       as listed */
+function testKeys() {
+  const target = !measureActive();
+  return [
+    target && ['Linksklick', 'Probetreffer'],
     ['C', 'Mitte setzen'],
-    ['V', 'Fadenkreuz wechseln'],
-    ['L', 'Beleuchtung'],
-    ['1 / 2', 'Leuchtstärke − / +'],
+    target && ['V', 'Fadenkreuz wechseln'],
+    target && ['L', 'Beleuchtung'],
+    target && ['1 / 2', 'Leuchtstärke − / +'],
     ['T', 'Messbild / Zielscheibe'],
-    ['X', 'Treffer löschen'],
+    target && ['X', 'Treffer löschen'],
     ['Esc', 'Zurück'],
-  ]);
+  ].filter(Boolean);
+}
+// page: 'mess' for the test pattern, 'scheibe' for the target
+function showTestPage(page) {
+  G.testPage = page;
+  if (HUD.testKeys) fillKeys(HUD.testKeys, testKeys());
+}
+function trialShot() {
+  if (CAM.visible() && !measureActive()) G.testHits.push({ x: CAM.aim.sx, y: CAM.aim.sy });
+}
+function pressTestKey(code) {
+  if (code === 'KeyC') centerCamera();
+  else if (code === 'KeyT') showTestPage(measureActive() ? 'scheibe' : 'mess');
+  else if (code === 'Escape') showMenu();
+  else if (measureActive()) return;
+  else if (code === 'KeyL') nextLight();
+  else if (code === 'Digit1' || code === 'Digit2') changeLight(code === 'Digit2' ? 1 : -1);
+  else if (code === 'KeyX') G.testHits = [];
+  else if (code === 'KeyV') {
+    const ids = Object.keys(SIGHTS);
+    G.testSight = ids[(ids.indexOf(G.testSight) + 1) % ids.length];
+  }
 }
 function renderCamTest() {
   const measuring = measureActive(),
@@ -433,7 +462,7 @@ function renderCamTest() {
   else faceRings(ctx, cx, cy, (Math.min(W, Hh) * CAM_TEST.cardFrac) / TARGETS.issf10.cardMm, []);
   brighten();
   if (measuring) drawErrors();
-  for (const h of G.testHits) circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+  else for (const h of G.testHits) circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
   if (CAM.visible()) {
     if (measuring) drawAimCross();
     else drawSight(ctx, G.testSight, cx + CAM.aim.sx, cy + CAM.aim.sy, sightInfo(null));
