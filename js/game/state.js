@@ -95,7 +95,7 @@ function starLane() {
     th: 0,
     om: 0,
     targets: Array.from({ length: STAR.plates }, (_, i) =>
-      newTarget({ fig: 'platte', color: S.balloons[i], s: STAR.dist, mm: STAR.size / 96, arm: (i * TAU) / STAR.plates }),
+      newTarget({ fig: 'platte', color: S.balloons[i], s: STAR.dist, mm: PLATE_MM, arm: (i * TAU) / STAR.plates }),
     ),
   });
 }

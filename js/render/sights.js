@@ -486,8 +486,6 @@ function movingParts() {
 }
 // Readings for the sight. near: closeness to the next target (0 to 1), lock: target in the sight, speed: unrest in mrad/s
 const SIGHT_MOVE = { x: 0, y: 0, t: 0, speed: 0 };
-// Unrest: measured every `every` s, not across a gap longer than `gap` s, follow: share by which the reading follows
-const UNREST = { every: 0.02, gap: 0.5, follow: 0.15 };
 function sightInfo(V) {
   const A = CAM.aim,
     now = performance.now() / 1000,

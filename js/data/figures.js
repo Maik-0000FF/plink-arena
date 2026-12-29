@@ -164,7 +164,8 @@ const BOOTH = {
   // Star board to the left of the spinning wheel: stars in rows on rails. cols: at most this many columns, y: top rail, inset: distance of the first column from the wheel, rail: thickness of a rail, back: how far the board extends beyond the stars
   stars: { cols: 9, rows: 4, size: 100, stepX: 80, stepY: 95, y: -330, inset: 30, rail: 8, back: 34 },
   // inset: distance of the first balloon from the start of the shelf. sway: to each side, up and down it is the share swayY of it. pace: rad per s to the side, and up and down
-  balloons: { y: -335, step: 150, size: 96, inset: 20, sway: 7, swayY: 0.6, pace: [1.1, 0.8] },
+  // phase: where the first one starts to sway and how much later the next one, in rad
+  balloons: { y: -335, step: 150, size: 96, inset: 20, sway: 7, swayY: 0.6, pace: [1.1, 0.8], phase: [1, 1.7] },
   ducks: { y: 150, size: 112, step: 230, speed: 150, dir: 1, board: 56 },
   hares: { y: 340, size: 112, step: 300, speed: 230, dir: -1, board: 56 },
   // Ducks and hares on their tracks. depth: how deep they stand behind the wave, height and length: of their bobbing, length as distance per rad
@@ -274,7 +275,8 @@ const FENCE = {
   light: 0.28,
   dark: -0.35,
 };
-const SPACE = { margin: 160, top: -430, bottom: 400 };
+// pace: of the swaying up and down in rad per s
+const SPACE = { margin: 160, top: -430, bottom: 400, pace: 1.6 };
 // shipIn, shipOut: how far beyond the edge of the picture the ship appears and is gone. near: this far above base the formation costs a life
 // resetWait: seconds until a new formation moves, beats: pitch of the steps, one after the other
 // Rows from top to bottom, step and drop in mm, edge: distance from the edge of the picture where the formation turns, travel: least way to each side in narrow windows, pace: seconds per step with a full and with an almost empty formation
@@ -304,7 +306,7 @@ const INVASION = {
 };
 // spread: share of half the width where birds start, delay: seconds between two of them, climb: least upward speed at the start as a share
 // heading: least and largest angle to the horizontal in rad. When a bird leaves: slowing keeps this share of its sideways speed per step,
-// out: how far above the picture it has escaped. grass: height above the ground that hides the birds
+// out: how far above the picture it has escaped. first: seconds until the first birds. grass: height above the ground that hides the birds
 const FLIGHT = {
   perWave: 2,
   spread: 0.6,
@@ -313,6 +315,7 @@ const FLIGHT = {
   heading: [0.25, 0.9],
   slowing: 0.98,
   out: 80,
+  first: 1,
   grass: 20,
   extraEvery: 3,
   size: 1.25,
@@ -329,12 +332,13 @@ const FLIGHT = {
   quickChance: 0.25,
 };
 // Maze: lengths in cells, speeds in cells per s, fov: vertical field of view in degrees, rows: picture rows per look
-// lastAt: no figure in the last cells of the way, end: this many cells before its end the next level begins, vary: factors of the gap between two figures
+// lastAt: no figure in the last cells of the way, end: this many cells before its end the next level begins, vary: factors of the gap between two figures, pace: of the sideways swing in rad per s
 const MAZE = {
   size: 13,
   lastAt: 1.5,
   end: 1.6,
   vary: [0.75, 1.25],
+  pace: 1.8,
   sizeMax: 21,
   wayMax: 45,
   straight: 0.65,

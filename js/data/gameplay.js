@@ -150,6 +150,8 @@ const DISCIPLINES = {
 };
 // Measures in mm: r arm length, size plate diameter, hub inertia of the hub in plates
 const STAR = { dist: 12, plates: 5, r: 360, size: 105, arm: 11, hub: 1.2, damping: 0.12, dropTime: 1.2, frac: 0.8 };
+// Size of a plate in mm per unit of its figure, which is 96 units wide
+const PLATE_MM = STAR.size / 96;
 const GRAVITY = 9.80665;
 // Tone of a series of hits: rises by this much with each one, up to max
 const STREAK = { max: 12, rise: 0.06 };

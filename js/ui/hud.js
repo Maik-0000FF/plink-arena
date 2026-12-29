@@ -133,8 +133,6 @@ function livesText() {
   return stageText() + ', ' + T('Leben: {0}', G.run.lives);
 }
 
-// Seconds between two updates of the readouts
-const HUD_EVERY = 0.1;
 let hudAcc = 0;
 function updateHud(dt) {
   hudAcc += dt;

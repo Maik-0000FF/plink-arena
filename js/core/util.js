@@ -6,7 +6,7 @@
    Helper functions
    ====================================================================== */
 const TAU = Math.PI * 2;
-// Right, left, down, up
+// One step to each side along both axes. Whether +y is up or down depends on who uses them
 const AXES = [
   [1, 0],
   [-1, 0],

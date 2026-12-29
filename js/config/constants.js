@@ -28,11 +28,15 @@ const SETUP = {
 };
 // Two-part sights that the player lines up, distances along the barrel in mm: eye and rear part behind the lens, front part in front of it
 const SIGHT_LINE = { eye: 600, rear: 150, front: 50 };
+// Unrest shown in some sights: measured every `every` s, not across a gap longer than `gap` s, follow: share by which the reading follows
+const UNREST = { every: 0.02, gap: 0.5, follow: 0.15 };
+// Seconds between two updates of the readouts in the sidebar
+const HUD_EVERY = 0.1;
 const TIMING = { msgShort: 1.4, msgLong: 4, nextLane: 1.8, nextRound: 2.7 };
 const CAMERA = {
   aspect: 9 / 16, // height per width of the preview
   slowFps: 20,
-  slowAfter: 3, // below this rate the camera counts as slow, the notice comes after this many seconds
+  slowAfter: 3, // below slowFps the camera counts as slow, the notice comes after this many checks in a row, see checkEvery
   checkEvery: 1000, // ms between two checks of the speed
   lookEvery: 500, // ms between two looks for a camera that is plugged in
   seenFor: 2, // looks in a row that must find it, a new camera needs a moment

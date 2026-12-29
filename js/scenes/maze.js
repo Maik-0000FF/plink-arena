@@ -141,7 +141,7 @@ function placeFoes(ln, cam) {
     if (!standing(t)) continue;
     const K = MAZE_FOES[t.fig] || MAZE_ITEMS[t.fig],
       p = wayPoint(ln.way, t.at),
-      side = t.side + Math.sin(G.time * 1.8 + t.phase) * K.sway,
+      side = t.side + Math.sin(G.time * MAZE.pace + t.phase) * K.sway,
       x = p.x - p.dy * side - cam.x,
       y = p.y + p.dx * side - cam.y;
     t.depth = x * cam.dx + y * cam.dy;

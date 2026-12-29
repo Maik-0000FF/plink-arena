@@ -29,7 +29,7 @@ function cardArt(c, id) {
     starArms(c, 0.3);
     for (let i = 0; i < STAR.plates; i++) {
       const p = starPoint(0.3 + (i * TAU) / STAR.plates);
-      fig('platte', p.x, -p.y, STAR.size / 96, { color: S.balloons[i] });
+      fig('platte', p.x, -p.y, PLATE_MM, { color: S.balloons[i] });
     }
     c.restore();
   } else if (id === 'weltraum') {

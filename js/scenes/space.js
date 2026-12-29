@@ -35,7 +35,7 @@ function spacePos(t) {
     sway = KINDS[t.fig].sway || 0;
   return {
     x: t.dir * (q * t.speed - stageHalf() - SPACE.margin),
-    y: clamp(t.y + Math.sin(q * 1.6 + t.phase) * sway, SPACE.top, SPACE.bottom),
+    y: clamp(t.y + Math.sin(q * SPACE.pace + t.phase) * sway, SPACE.top, SPACE.bottom),
   };
 }
 function updateSpace(ln) {

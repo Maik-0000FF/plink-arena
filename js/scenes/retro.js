@@ -163,7 +163,7 @@ function flock() {
   });
 }
 function makeFlight() {
-  return newLane({ type: 'flight', d: BOOTH.dist, targets: [], nextT: 1 });
+  return newLane({ type: 'flight', d: BOOTH.dist, targets: [], nextT: FLIGHT.first });
 }
 function updateFlight(ln, dt) {
   const F = FLIGHT,

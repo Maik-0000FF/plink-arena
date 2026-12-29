@@ -35,7 +35,13 @@ function makeBooth() {
   for (let x = B.wheel.gap; x <= inner; x += B.shelf.step, n++) add(n % 2 ? 'pfeife' : 'rose', { x, mm: B.shelf.size / 100 });
   n = 0;
   for (let x = B.wheel.gap + B.balloons.inset; x <= inner; x += B.balloons.step, n++)
-    add('ballon', { x, y: B.balloons.y, mm: B.balloons.size / 100, phase: n * 1.7 + 1, color: S.balloons[n % S.balloons.length] });
+    add('ballon', {
+      x,
+      y: B.balloons.y,
+      mm: B.balloons.size / 100,
+      phase: n * B.balloons.phase[1] + B.balloons.phase[0],
+      color: S.balloons[n % S.balloons.length],
+    });
   // Left: star board, one color per row
   for (let r = 0; r < B.stars.rows; r++)
     for (let i = 0; i < starCols(inner); i++)
