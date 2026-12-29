@@ -22,6 +22,7 @@ All notable changes to Plink Arena are listed here. The format follows
 - The ring around a dot of the test pattern gets thicker with a larger error, and trial shots have a dark rim
 - The crosshair is drawn below the corner marks. Above them it moved the place the camera finds
 - While measuring the aiming error a thin cross with long arms shows where the camera points. It and the error arrows lie below the marks and dots. Crosshairs and trial shots are on the target, **T** switches to it
+- The security policy of the page no longer allows inline styles, the game does not need them
 
 ### Fixed
 

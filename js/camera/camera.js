@@ -180,7 +180,7 @@ const CAM = {
   visible() {
     return this.aim !== null;
   },
-  // Once per drawn frame: take over the aim, once per second check the frame rate
+  // Once per drawn frame: take over the aim, from time to time check the frame rate
   update() {
     if (G.trial) {
       this.aim = { ...mouseAim(), cant: 0, camera: null };

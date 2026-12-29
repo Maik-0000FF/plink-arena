@@ -399,7 +399,7 @@ const COMIC_BURST = {
   wide: 1.45,
   tilt: 0.22,
   pop: 0.12,
-  colors: ['#ffe14d', '#ff8a3d', '#7dfff0', '#ff9ac0'],
+  colors: THEME.burst,
 };
 const FX = {
   shards: 14,

@@ -22,6 +22,9 @@
    event contextmenu not intercepted                        input.js       error: context menu of the browser
    toBlob, toDataURL, download link                         everywhere     error: the game stores no pictures and no files
    fetch, XMLHttpRequest, WebSocket, sendBeacon             everywhere     error: the game sends nothing
+   style="...", <style>, setAttribute('style' ...)          everywhere     error: the policy refuses inline styles
+   element.style.x = ..., element.style.cssText = ...       everywhere     allowed, the policy does not restrict scripts
+   #a1b2c3, rgb(...), hsl(...)                              css            error: colors come from js/config/theme.js as variables
    document.title = ...                                     everywhere     allowed (title of the window, no tooltip)
    <title> in the head of the page                          index.html     allowed
 
@@ -54,6 +57,7 @@ const RULES = [
   ['native dialog', /(?<![.\w])(?:alert|confirm|prompt)\(/g, []],
   ['spell checking of the browser', /contenteditable/gi, []],
   ['storing pictures or files', /\.toBlob\(|\.toDataURL\(|\.download\s*=/g, []],
+  ['inline style', /\sstyle=["'`]|<style\b|setAttribute\('style'/g, []],
   ['sending data', /(?<![.\w])(?:fetch|import)\(|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon/g, []],
 ];
 
@@ -99,11 +103,24 @@ check(
   filesBelow('css').flatMap(file => places(file, read(file), /@import|url\(['"]?(?:https?:)?\/\//g)),
 );
 
+// Colors are defined once, in js/config/theme.js
+const COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/gi;
+check(
+  'Not found: color in a stylesheet',
+  filesBelow('css').flatMap(file =>
+    places(
+      file,
+      read(file).replace(/\/\*[\s\S]*?\*\//g, c => c.replace(/[^\n]/g, ' ')),
+      COLOR,
+    ),
+  ),
+);
+
 // The browser enforces it as well
 const POLICY = read(PAGE).match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
 check(
   'Not found: gap in the policy against sending',
-  ["default-src 'none'", "script-src 'self'", "connect-src 'none'", "form-action 'none'"].filter(
+  ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'none'", "form-action 'none'"].filter(
     rule => !POLICY.split('; ').includes(rule),
   ),
 );
@@ -121,11 +138,19 @@ const TRAPS = [
   ["a.download = 'picture.png';", 'storing pictures or files'],
   ["navigator.sendBeacon('/x', data)", 'sending data'],
   ["fetch('/x')", 'sending data'],
+  ['<p style="color: red">', 'inline style'],
+  ["e.setAttribute('style', 'left: 0')", 'inline style'],
   ["new EventSource('/x')", 'sending data'],
   ["import('https://x')", 'sending data'],
   ["const b = el('button', 'x');", 'control outside of its building block'],
 ];
-const HARMLESS = ["document.title = 'x';", '<title>Game</title>', "UI.confirm('x')", "HUD.title = el('div', 'p-title');"];
+const HARMLESS = [
+  "e.style.cssText = 'left: 0';",
+  "document.title = 'x';",
+  '<title>Game</title>',
+  "UI.confirm('x')",
+  "HUD.title = el('div', 'p-title');",
+];
 check(
   'Counter-check: every forbidden form is found',
   TRAPS.filter(([text, rule]) => !RULES.find(r => r[0] === rule)[1][Symbol.match](text)).map(([text]) => text),
