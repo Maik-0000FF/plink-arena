@@ -107,7 +107,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -406,8 +406,10 @@ check(
 check(
   'Choice: the preview follows pointer and arrow keys, only a click or Enter chooses',
   inGame(() => {
-    const real = document,
+    const real = { document, window },
       made = [];
+    let kept = 0;
+    window = { innerHeight: 1000 };
     class Node {
       constructor(tag) {
         Object.assign(this, { tag, className: '', children: [], style: {}, on: {}, offsetHeight: 0 });
@@ -419,7 +421,9 @@ check(
       append(...e) {
         this.children.push(...e);
       }
-      remove() {}
+      remove() {
+        this.gone = true;
+      }
       scrollIntoView() {}
       getBoundingClientRect() {
         return { top: 0, bottom: 0, left: 0, width: 0 };
@@ -449,7 +453,12 @@ check(
     entries()[2].on.mousemove();
     key('ArrowUp');
     key('ArrowUp');
-    found.push(shown.join() === 'canvasb,canvasc,canvasb,canvasa', c.get() === 'b' && !chosen.length);
+    key('End');
+    key('Home');
+    found.push(shown.join() === 'canvasb,canvasc,canvasb,canvasa,canvasc,canvasa', c.get() === 'b' && !chosen.length);
+    // A click beside the entries keeps the focus on the button, so the list stays
+    last('ui-list').on.mousedown({ preventDefault: () => kept++ });
+    found.push(kept === 1 && !last('ui-list').gone);
     key('Escape');
     found.push(c.get() === 'b' && !chosen.length);
     key('Enter');
@@ -457,7 +466,7 @@ check(
     key('Enter');
     found.push(c.get() === 'c' && chosen.join() === 'c');
     last('ui-choice').on.click();
-    entries()[0].on.mousedown({ button: 0, preventDefault() {} });
+    entries()[0].on.mousedown({ button: 0 });
     found.push(c.get() === 'a' && chosen.join() === 'c,a');
     // Without a preview there is no picture
     const pictures = made.filter(e => e.tag === 'canvas').length;
@@ -465,8 +474,31 @@ check(
     last('ui-choice').on.click();
     found.push(entries().length === 3 && made.filter(e => e.tag === 'canvas').length === pictures);
     key('Escape');
-    document = real;
+    // Too little room for picture and entries: the entries go first
+    window.innerHeight = 100;
+    choice(() => {});
+    last('ui-choice').on.click();
+    found.push(entries().length === 3 && last('ui-preview').gone);
+    key('Escape');
+    ({ document, window } = real);
     return found.every(Boolean);
+  }),
+);
+
+check(
+  'Illumination in the list: each entry in its color, a sight without illumination is replaced',
+  inGame(() => {
+    const real = { drawSight, M: { ...M } },
+      drawn = [];
+    M.ledPower = { get: () => 0.7 };
+    drawSight = (c, kind, x, y, { led }) => drawn.push([kind, led.id, led.power].join(' '));
+    for (const kind of ['punkt', 'winkel', 'diopter', 'aus']) {
+      M.sight = { get: () => kind };
+      previewLed(byId('any'), 'gruen');
+    }
+    drawSight = real.drawSight;
+    Object.assign(M, real.M);
+    return drawn.join() === 'punkt gruen 0.7,winkel gruen 0.7,kreuz gruen 0.7,kreuz gruen 0.7';
   }),
 );
 

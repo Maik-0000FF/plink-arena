@@ -172,6 +172,12 @@ function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen();
 }
+// Illumination in the open list. A sight without illumination would look the same in every color
+function previewLed(canvas, id) {
+  const kind = M.sight.get(),
+    { lit, center } = SIGHTS[kind];
+  previewSight(canvas, lit || center ? kind : FIRST_SIGHT, { id, power: M.ledPower.get() });
+}
 function buildSettings() {
   const tabs = UI.tabs(
     byId('settings'),
@@ -257,7 +263,7 @@ function buildSettings() {
     ),
     options: sightOptions(),
     preview: previewSight,
-    value: saved('sight', known(SIGHTS), 'kreuz'),
+    value: saved('sight', known(SIGHTS), FIRST_SIGHT),
     onChange: v => {
       store('sight', v);
       relight();
@@ -267,7 +273,7 @@ function buildSettings() {
   M.led = UI.choice(a, {
     label: T('Beleuchtung'),
     options: options(LEDS),
-    preview: (canvas, id) => previewSight(canvas, M.sight.get(), { id, power: M.ledPower.get() }),
+    preview: previewLed,
     value: saved('led', known(LEDS), 'rot'),
     onChange: v => {
       store('led', v);

@@ -5,7 +5,7 @@
 /* ======================================================================
    Building blocks of the interface (built once, used everywhere)
    ====================================================================== */
-// Open list of a choice, in CSS pixels. room: smallest height that is enough below the button, gap: to the button, edge: to the window
+// Open list of a choice, in CSS pixels. room: smallest height that is enough for the entries, gap: to the button, edge: to the window
 const LIST = { room: 160, gap: 2, edge: 8 };
 const UI = {
   closeOpen: null,
@@ -34,11 +34,14 @@ const UI = {
     control.setAttribute('aria-describedby', UI.name(h, 'hint'));
     field.append(h);
   },
-  /* Button with a list. preview(canvas, value) is optional and draws a picture above the entries of the open list
+  /* Button with a list. preview(canvas, value) is optional and draws a picture above the entries of the open list.
+     Without enough room for picture and entries there is no picture
      Action                                    Preview         Value
      list opens                                current entry   stays
-     pointer or arrow keys reach an entry      that entry      stays
+     pointer, arrow keys, Home or End          that entry      stays
      click on an entry, Enter or space         list closes     that entry
+     click or wheel on the picture             stays, scrolls  stays
+     page scrolls, window changes its size     list closes     stays
      Escape, Tab, click beside the list        list closes     stays */
   choice(parent, { label, hint, options, value, onChange, preview }) {
     const wrap = el('div', 'ui-field'),
@@ -84,9 +87,16 @@ const UI = {
       [...items.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
       const c = items.children[hi];
       if (!c) return;
-      if (picture) preview(picture, opts[hi].value);
       c.scrollIntoView({ block: 'nearest' });
       btn.setAttribute('aria-activedescendant', c.id);
+    };
+    const show = () => {
+      if (picture) preview(picture, opts[hi].value);
+    };
+    const reach = i => {
+      hi = i;
+      mark();
+      show();
     };
     const select = v => {
       close();
@@ -100,12 +110,14 @@ const UI = {
       if (disabled || !opts.length) return;
       if (UI.closeOpen) UI.closeOpen();
       list = el('div', 'ui-list');
+      // Otherwise the button would lose the focus, and the list would close
+      list.addEventListener('mousedown', e => e.preventDefault());
       if (preview) {
         picture = el('canvas', 'ui-preview');
         // Screen readers read out the name of the entry
         picture.setAttribute('aria-hidden', 'true');
-        // Otherwise the button would lose the focus, and the list would close
-        picture.addEventListener('mousedown', e => e.preventDefault());
+        // The wheel counts in pixels or in lines
+        picture.addEventListener('wheel', e => items.scrollBy(0, e.deltaY * (e.deltaMode ? items.children[0].offsetHeight : 1)));
         list.append(picture);
       }
       items = el('div', 'ui-items');
@@ -123,15 +135,10 @@ const UI = {
         it.setAttribute('aria-selected', String(o.value === cur));
         UI.name(it, 'option');
         it.addEventListener('mousedown', e => {
-          e.preventDefault();
-          if (e.button !== 0) return;
-          select(o.value);
+          if (e.button === 0) select(o.value);
         });
         it.addEventListener('mousemove', () => {
-          if (hi !== i) {
-            hi = i;
-            mark();
-          }
+          if (hi !== i) reach(i);
         });
         items.append(it);
       });
@@ -141,9 +148,15 @@ const UI = {
         above = r.top - LIST.edge;
       list.style.minWidth = r.width + 'px';
       list.style.left = r.left + 'px';
-      // Drawn before the list gets its place, so that its height is known
-      if (picture) preview(picture, opts[hi].value);
-      if (below >= LIST.room + (picture ? picture.offsetHeight : 0) || below >= above) {
+      // Drawn before the list gets its place, so that its height is known. The entries begin below it
+      show();
+      let need = LIST.room + items.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (picture && Math.max(below, above) < need) {
+        picture.remove();
+        picture = null;
+        need = LIST.room;
+      }
+      if (below >= need || below >= above) {
         list.style.top = r.bottom + LIST.gap + 'px';
         list.style.maxHeight = below + 'px';
       } else {
@@ -170,20 +183,16 @@ const UI = {
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        hi = Math.min(opts.length - 1, hi + 1);
-        mark();
+        reach(Math.min(opts.length - 1, hi + 1));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        hi = Math.max(0, hi - 1);
-        mark();
+        reach(Math.max(0, hi - 1));
       } else if (e.key === 'Home') {
         e.preventDefault();
-        hi = 0;
-        mark();
+        reach(0);
       } else if (e.key === 'End') {
         e.preventDefault();
-        hi = opts.length - 1;
-        mark();
+        reach(opts.length - 1);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         select(opts[hi].value);
@@ -365,3 +374,12 @@ const UI = {
 document.addEventListener('mousedown', e => {
   if (UI.closeOpen && !e.target.closest('.ui-list') && !e.target.closest('.ui-choice')) UI.closeOpen();
 });
+// The list is not part of the page and would stay behind
+document.addEventListener(
+  'scroll',
+  e => {
+    if (UI.closeOpen && !e.target.closest?.('.ui-list')) UI.closeOpen();
+  },
+  true,
+);
+window.addEventListener('resize', () => UI.closeOpen && UI.closeOpen());

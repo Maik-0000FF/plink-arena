@@ -311,10 +311,12 @@ h2 {
 }
 .ui-list {
   position: fixed;
+  --pad: 6px;
+  --round: 7px;
   z-index: 50;
   display: flex;
   flex-direction: column;
-  padding: 6px;
+  padding: var(--pad);
   background: var(--panel2);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -332,12 +334,13 @@ h2 {
   flex: none;
   width: 0;
   min-width: 100%;
-  margin-bottom: 6px;
-  border-radius: 7px;
+  margin-bottom: var(--pad);
+  border-radius: var(--round);
+  zoom: var(--ui);
 }
 .ui-item {
   padding: 9px 12px;
-  border-radius: 7px;
+  border-radius: var(--round);
   cursor: pointer;
   white-space: nowrap;
 }
