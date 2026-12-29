@@ -13,9 +13,9 @@ const TAU = Math.PI * 2;
 const SIGHT_GROUPS = { klassisch: 'Klassisch', optik: 'Zielfernrohr', visier: 'Mechanische Visierung', zukunft: 'Futuristisch' };
 // Mil-dot: gap in the center, distance and number of the dots on each arm, end of the thick bars
 const MIL_DOT = { inner: 6, step: 16, dots: 4, outer: 130 };
-// The readings of the futuristic sights are part of their picture and stay the same in every language
 // Sight at the first start. It is illuminated, so it also shows the colors of the illumination
 const FIRST_SIGHT = 'kreuz';
+// The readings of the futuristic sights are part of their picture and stay the same in every language
 const SIGHTS = {
   kreuz: {
     name: 'Kreuz',

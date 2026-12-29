@@ -15,6 +15,10 @@ All notable changes to Plink Arena are listed here. The format follows
 
 - The open list of the crosshairs and of the illumination shows a preview of the entry under the pointer, also with the arrow keys
 
+### Fixed
+
+- An open list closes when the page scrolls or the window changes its size, before it stayed behind
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
