@@ -131,7 +131,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -523,6 +523,38 @@ check(
     drawSight = real.drawSight;
     Object.assign(M, real.M);
     return drawn.join() === 'punkt gruen 0.7,winkel gruen 0.7,kreuz gruen 0.7,kreuz gruen 0.7';
+  }),
+);
+
+check(
+  'Shuffling: every order has the same chance, the list itself stays as it is',
+  inGame(() => {
+    const list = ['a', 'b', 'c', 'd'],
+      seen = {};
+    // Every possible course of the random numbers once: 4 x 3 x 2 choices for the 24 orders
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++)
+        for (let k = 0; k < 2; k++) {
+          const numbers = [i / 4, j / 3, k / 2],
+            order = shuffled(list, () => numbers.shift() + 1e-9).join('');
+          seen[order] = (seen[order] || 0) + 1;
+        }
+    return Object.keys(seen).length === 24 && Object.values(seen).every(n => n === 1) && list.join('') === 'abcd' && !shuffled([]).length;
+  }),
+);
+check(
+  'Knockdown Range: every distance occurs once, in the order of the shuffling',
+  inGame(() => {
+    // The same numbers for the lane and for the order it should have
+    const real = Math.random;
+    Math.random = () => 0.3;
+    const lane = fieldLane(),
+      expected = shuffled(Array.from({ length: FIELD.perRound }, (_, i) => i));
+    Math.random = real;
+    const { minDist, maxDist, perRound } = FIELD,
+      step = (maxDist - minDist) / perRound,
+      places = lane.targets.map(t => Math.round((t.s - minDist) / step - 0.5));
+    return places.join() === expected.join() && places.some((p, i) => p !== i) && new Set(places).size === perRound;
   }),
 );
 
@@ -1570,8 +1602,49 @@ const SUPPORT_CASES = [
   ['device list not readable', { listFails: true }, () => null],
   ['too old and without a camera: too old counts', { roundRect: false, cameras: 0 }, () => SUPPORT.old],
 ];
+/* After the table of toggleFullscreen in js/ui/menu.js. The message of the camera stays in every case */
+const refuse = () => Promise.reject(new TypeError('refused')),
+  allow = () => Promise.resolve();
+const FULLSCREEN_CASES = [
+  ['entering allowed', { request: allow }, false],
+  ['entering refused', { request: refuse }, true],
+  ['not known to the browser', {}, true],
+  ['left', { inside: true, exit: allow }, false],
+  ['leaving refused', { inside: true, exit: refuse }, false],
+];
+const fullscreenNote = given =>
+  inGame(() => {
+    const real = { document, note: M.fullscreenNote },
+      camera = { textContent: 'no camera' };
+    return ({ inside = false, request, exit }) => {
+      M.fullscreenNote = { textContent: 'earlier' };
+      document = {
+        fullscreenElement: inside ? {} : null,
+        exitFullscreen: exit,
+        documentElement: { requestFullscreen: request },
+        getElementById: () => camera,
+      };
+      return toggleFullscreen().then(() => {
+        const said = M.fullscreenNote.textContent;
+        clearFullscreenNote();
+        const found = {
+          refused: said === T(FULLSCREEN_REFUSED),
+          empty: said === '',
+          cleared: M.fullscreenNote.textContent === '',
+          camera: camera.textContent,
+        };
+        document = real.document;
+        M.fullscreenNote = real.note;
+        return found;
+      });
+    };
+  })(given);
 (async () => {
   const lost = await lostCases;
+  for (const [name, given, refused] of FULLSCREEN_CASES) {
+    const found = await fullscreenNote(given);
+    check('Fullscreen: ' + name, (refused ? found.refused : found.empty) && found.cleared && found.camera === 'no camera');
+  }
   for (const [key, name] of Object.entries(LOST_CASES)) check('Camera lost: ' + name, lost[key] === true);
   for (const [name, given, expected] of SUPPORT_CASES) {
     const found = await vm.runInContext('offerSetup(' + JSON.stringify(given) + ')', page);

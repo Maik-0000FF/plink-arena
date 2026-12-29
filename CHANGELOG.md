@@ -28,6 +28,8 @@ All notable changes to Plink Arena are listed here. The format follows
 - An open list closes when the page scrolls or the window changes its size, before it stayed behind
 - The slider of the curve radius offers only what fits to the diagonal, before a smaller radius was raised without a word
 - Without the camera, lengths in millimeters are right in fullscreen at any zoom
+- Knockdown Range: every order of the distances has the same chance
+- When the browser refuses fullscreen, the settings say so
 
 ## [0.2.0] - 2026-12-23
 

@@ -702,6 +702,9 @@ h2 {
   line-height: 1.5;
   margin: 0;
 }
+.note:empty {
+  display: none;
+}
 .toast {
   position: fixed;
   left: 50%;

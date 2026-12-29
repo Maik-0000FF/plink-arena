@@ -361,6 +361,7 @@ const EN = {
   'Richte die Kamera auf den Bildschirm': 'Point the camera at the screen',
   'Bildschärfe': 'Sharpness',
   'Vollbild ein / aus': 'Enter / exit fullscreen',
+  'Vollbild ist nicht verfügbar': 'Fullscreen is unavailable',
   'Bildschirmform': 'Screen shape',
   'Automatisch': 'Automatic',
   'Gerade': 'Flat',

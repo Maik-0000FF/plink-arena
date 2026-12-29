@@ -50,6 +50,7 @@ function openPage(name) {
   if (name !== menuPage) {
     stopWaiting();
     clearCameraNote();
+    clearFullscreenNote();
   }
   menuPage = byId('menu').dataset.page = name;
   for (const p of document.querySelectorAll('.page')) p.classList.toggle('hidden', p.dataset.page !== name);
@@ -168,9 +169,24 @@ function controlsList(parent) {
   }
   parent.append(keys);
 }
-function toggleFullscreen() {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen();
+const FULLSCREEN_REFUSED = 'Vollbild ist nicht verfügbar';
+/* Note beside the button. It has a place of its own, the messages of the camera stay
+   What happens                                            Note
+   entering is refused, or the browser does not know it    says so
+   entering works                                          none
+   leaving, also when it is refused                        none, the page is still in fullscreen then
+   another page of the menu, window changes its size       goes away */
+async function toggleFullscreen() {
+  clearFullscreenNote();
+  const leaves = !!document.fullscreenElement;
+  try {
+    await (leaves ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  } catch {
+    if (!leaves) M.fullscreenNote.textContent = T(FULLSCREEN_REFUSED);
+  }
+}
+function clearFullscreenNote() {
+  if (M.fullscreenNote) M.fullscreenNote.textContent = '';
 }
 // Illumination in the open list. A sight without illumination would look the same in every color
 function previewLed(canvas, id) {
@@ -226,6 +242,9 @@ function buildSettings() {
     const row = el('div', 'btnrow');
     g.append(row);
     UI.button(row, { label: T('Vollbild ein / aus'), onClick: toggleFullscreen });
+    M.fullscreenNote = el('p', 'note');
+    M.fullscreenNote.setAttribute('role', 'alert');
+    g.append(M.fullscreenNote);
   }
   g.append(el('h3', '', T('Feinjustierung')));
   M.tune = {};
