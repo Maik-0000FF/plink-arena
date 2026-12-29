@@ -71,27 +71,28 @@ function invasionEdge(half) {
 function makeInvasion() {
   return newLane({ type: 'invasion', d: BOOTH.dist, dir: 1, stepT: 0, shipT: 0, targets: formation() });
 }
+const isShip = t => t.fig === 'pixSchiff';
+// A new formation. A ship that is flying past stays and can still be hit
 function resetInvasion(ln) {
-  ln.targets = formation();
+  ln.targets = [...formation(), ...ln.targets.filter(t => isShip(t) && standing(t))];
   ln.dir = 1;
-  ln.stepT = G.time + 1;
+  ln.stepT = G.time + INVASION.resetWait;
 }
 function updateInvasion(ln, dt) {
   const I = INVASION,
     r = G.run,
-    isShip = t => t.fig === 'pixSchiff',
     swarm = ln.targets.filter(t => !isShip(t) && standing(t)),
     edge = invasionEdge(stageHalf());
   for (const t of ln.targets)
     if (isShip(t)) {
       t.x += t.dir * I.shipSpeed * dt;
-      if (Math.abs(t.x) > stageHalf() + 100) t.goneT = G.time;
+      if (Math.abs(t.x) > stageHalf() + I.shipOut) t.goneT = G.time;
     }
   if (G.time - ln.shipT > I.shipEvery) {
     ln.shipT = G.time;
     const dir = Math.random() < 0.5 ? 1 : -1;
     ln.targets = ln.targets.filter(t => !isShip(t));
-    ln.targets.push(pixelTarget('pixSchiff', I.shipSize, { x: -dir * (stageHalf() + 80), y: I.shipY, dir }));
+    ln.targets.push(pixelTarget('pixSchiff', I.shipSize, { x: -dir * (stageHalf() + I.shipIn), y: I.shipY, dir }));
   }
   if (!swarm.length) {
     r.wave++;
@@ -101,16 +102,23 @@ function updateInvasion(ln, dt) {
     return;
   }
   const full = swarm.length / (I.rows.length * I.cols),
-    pace = ((I.pace[1] + (I.pace[0] - I.pace[1]) * full) * I.faster ** (r.wave - 1)) / level().speed;
+    pace = Math.max(I.least, ((I.pace[1] + (I.pace[0] - I.pace[1]) * full) * I.faster ** (r.wave - 1)) / level().speed);
   if (G.time - ln.stepT < pace) return;
-  ln.stepT = G.time;
-  ln.beat = (ln.beat || 0) + 1;
-  AUDIO.play('schritt', 0, [1, 0.89, 0.8, 0.75][ln.beat % 4]);
-  if (swarm.some(t => t.x * ln.dir > edge)) {
-    ln.dir *= -1;
-    for (const t of swarm) t.y += I.drop;
-  } else for (const t of swarm) t.x += ln.dir * I.step;
-  if (swarm.some(t => t.y > I.base - 40) && loseLife('Ein Leben verloren')) resetInvasion(ln);
+  // Time left over counts for the next step, so the pace is the same on every screen. A slow one takes several steps in one picture
+  do {
+    ln.stepT += pace;
+    ln.beat = (ln.beat || 0) + 1;
+    if (swarm.some(t => t.x * ln.dir > edge)) {
+      ln.dir *= -1;
+      for (const t of swarm) t.y += I.drop;
+    } else for (const t of swarm) t.x += ln.dir * I.step;
+    if (swarm.some(t => t.y > I.base - I.near)) {
+      if (!loseLife('Ein Leben verloren')) return;
+      // Its first step comes later, which ends the loop
+      resetInvasion(ln);
+    }
+  } while (G.time - ln.stepT >= pace);
+  AUDIO.play('schritt', 0, I.beats[ln.beat % I.beats.length]);
 }
 function paintInvasion(c, V) {
   if (G.look !== 'retro') {
@@ -137,12 +145,13 @@ function drawInvasion(V) {
   drawRetroHud();
 }
 
-function birdHeading(t) {
-  const a = rand(0.25, 0.9) * (Math.random() < 0.5 ? 1 : -1),
+// New direction. from: time from which the next turn is counted
+function birdHeading(t, from = G.time) {
+  const a = rand(...FLIGHT.heading) * (Math.random() < 0.5 ? 1 : -1),
     dir = Math.random() < 0.5 ? 1 : -1;
   t.vx = Math.cos(a) * dir;
   t.vy = -Math.sin(a);
-  t.turnT = G.time + rand(...FLIGHT.turn);
+  t.turnT = from + rand(...FLIGHT.turn);
 }
 function flock() {
   const F = FLIGHT,
@@ -151,19 +160,30 @@ function flock() {
   return Array.from({ length: n }, (_, i) => {
     const quick = Math.random() < F.quickChance,
       t = pixelTarget(quick ? 'pixSpatz' : 'pixVogel', quick ? F.small : F.size, {
-        x: rand(-0.6, 0.6) * stageHalf(),
+        x: rand(-F.spread, F.spread) * stageHalf(),
         y: F.ground,
         speed: F.speed * level().speed * (quick ? F.quick : 1) * F.faster ** (wave - 1),
-        born: G.time + i * 0.5,
+        born: G.time + i * F.delay,
         color: quick ? undefined : S.balloons[i % S.balloons.length],
       });
-    birdHeading(t);
-    t.vy = -Math.abs(t.vy) - 0.4;
+    // The birds start one after the other
+    birdHeading(t, t.born);
+    t.vy = -Math.abs(t.vy) - F.climb;
     return t;
   });
 }
+// Upper edge of the grass in mm, y down
+const grassTop = () => FLIGHT.ground - FLIGHT.grass;
+/* Covered: what the grass hides cannot be hit. x and y of the shot in mm from the center, y up
+   Place of the shot                 Result
+   above the edge of the grass       free
+   exactly on the edge               free
+   below it                          covered */
+function flightCovers(t, x, y) {
+  return -y > grassTop();
+}
 function makeFlight() {
-  return newLane({ type: 'flight', d: BOOTH.dist, targets: [], nextT: 1 });
+  return newLane({ type: 'flight', d: BOOTH.dist, targets: [], nextT: FLIGHT.first });
 }
 function updateFlight(ln, dt) {
   const F = FLIGHT,
@@ -174,7 +194,7 @@ function updateFlight(ln, dt) {
     const leaving = G.time - t.born > F.stay;
     if (leaving) {
       t.vy = -1;
-      t.vx *= 0.98;
+      t.vx *= F.slowing ** dt;
     } else if (G.time > t.turnT) birdHeading(t);
     t.x += t.vx * t.speed * dt;
     t.y += t.vy * t.speed * dt;
@@ -193,7 +213,7 @@ function updateFlight(ln, dt) {
       }
     }
     t.flip = t.vx < 0;
-    if (t.y < -BOOTH.height / 2 - 80) {
+    if (t.y < -BOOTH.height / 2 - F.out) {
       t.goneT = G.time;
       if (!loseLife('Entkommen')) return;
     }
@@ -266,7 +286,7 @@ function paintFlight(c, V) {
   retroGround(c, W, Hh, V.cy + (FLIGHT.ground * V.k) / V.d, p);
 }
 function drawFlight(V) {
-  const y = V.cy + ((FLIGHT.ground - 20) * V.k) / V.d;
+  const y = V.cy + (grassTop() * V.k) / V.d;
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, W, y);

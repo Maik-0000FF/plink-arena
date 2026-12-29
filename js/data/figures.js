@@ -102,6 +102,7 @@ const SKINS = {
   pixKristall: 'kristall',
 };
 const FALL = { time: 0.25, angle: 84 };
+// colors: ink of the pixel figures by letter. Part of their drawing like the colors above, so they are not tied to the ones of the theme
 const PIXEL = {
   unit: 8,
   frameTime: 0.45,
@@ -148,6 +149,19 @@ const VIEW = { cardFrac: 0.6, plateFrac: 0.24, closeMax: 28, fieldFov: 90 };
 
 const FIELD = { perRound: 8, minDist: 14, maxDist: 34, refDist: 22, refH: 0.35, eyeH: 1.0, postH: 0.06, edge: 34, jitter: 0.25 };
 
+/* Soft edges in the scenes. Shadows: width (blur) and offset (x, y), awning and stand in mm of their scene, frame as a share of half its width.
+   Blurred backgrounds: forest as a share of the height of the window, clouds and meadow in page pixels.
+   rim: how far a picture that is blurred as a whole reaches beyond the window, in widths of its blur. Less would let the edges fade */
+const SOFT = {
+  awning: { blur: 24, y: 10 },
+  stand: { blur: 13.75, x: 5.75 },
+  frame: { blur: 0.0773 },
+  forest: 0.008,
+  clouds: 7,
+  meadow: 10,
+  rim: 3,
+};
+
 // Shooting gallery: measures in mm, origin in the center of the picture, y down
 const BOOTH = {
   height: 1300,
@@ -157,14 +171,19 @@ const BOOTH = {
   awning: [-650, -470],
   hem: 20,
   counter: 440,
+  inner: 60, // free wall beside the curtain, without targets
   rim: 14, // hem: how far the cloth of the awning ends above its lower edge, rim: height of the counter edge above the counter
   wheel: { y: -205, r: 128, plates: 6, size: 68, speed: 0.7, gap: 230 },
   shelf: { y: -58, thick: 16, step: 118, size: 100 },
   // Star board to the left of the spinning wheel: stars in rows on rails. cols: at most this many columns, y: top rail, inset: distance of the first column from the wheel, rail: thickness of a rail, back: how far the board extends beyond the stars
   stars: { cols: 9, rows: 4, size: 100, stepX: 80, stepY: 95, y: -330, inset: 30, rail: 8, back: 34 },
-  balloons: { y: -335, step: 150, size: 96, sway: 7 },
+  // inset: distance of the first balloon from the start of the shelf. sway: to each side, up and down it is the share swayY of it. pace: rad per s to the side, and up and down
+  // phase: where the first one starts to sway and how much later the next one, in rad
+  balloons: { y: -335, step: 150, size: 96, inset: 20, sway: 7, swayY: 0.6, pace: [1.1, 0.8], phase: [1, 1.7] },
   ducks: { y: 150, size: 112, step: 230, speed: 150, dir: 1, board: 56 },
   hares: { y: 340, size: 112, step: 300, speed: 230, dir: -1, board: 56 },
+  // Ducks and hares on their tracks. depth: how deep they stand behind the wave, height and length: of their bobbing, length as distance per rad
+  bob: { depth: 8, height: 4, length: 60 },
   bulbStep: 74,
   bulbR: 9,
   blinkHz: 1.5,
@@ -270,7 +289,10 @@ const FENCE = {
   light: 0.28,
   dark: -0.35,
 };
-const SPACE = { margin: 160, top: -430, bottom: 400 };
+// pace: of the swaying up and down in rad per s
+const SPACE = { margin: 160, top: -430, bottom: 400, pace: 1.6 };
+// shipIn, shipOut: how far beyond the edge of the picture the ship appears and is gone. near: this far above base the formation costs a life
+// least: shortest time between two steps in s, otherwise the last figures of high waves could hardly be hit. resetWait: seconds until a new formation moves, beats: pitch of the steps, one after the other
 // Rows from top to bottom, step and drop in mm, edge: distance from the edge of the picture where the formation turns, travel: least way to each side in narrow windows, pace: seconds per step with a full and with an almost empty formation
 const INVASION = {
   rows: ['pixQualle', 'pixKaefer', 'pixKaefer', 'pixKrake'],
@@ -284,15 +306,32 @@ const INVASION = {
   step: 30,
   drop: 52,
   pace: [0.42, 0.06],
+  least: 1 / 60,
   faster: 0.82,
   base: 400,
   shipEvery: 14,
   shipSpeed: 260,
   shipY: -520,
   shipSize: 0.85,
+  shipIn: 80,
+  shipOut: 100,
+  near: 40,
+  resetWait: 1,
+  beats: [1, 0.89, 0.8, 0.75],
 };
+// spread: share of half the width where birds start, delay: seconds between two of them, climb: least upward speed at the start as a share
+// heading: least and largest angle to the horizontal in rad. When a bird leaves: slowing: share of its sideways speed that is left after one second,
+// out: how far above the picture it has escaped. first: seconds until the first birds. grass: height above the ground that hides the birds
 const FLIGHT = {
   perWave: 2,
+  spread: 0.6,
+  delay: 0.5,
+  climb: 0.4,
+  heading: [0.25, 0.9],
+  slowing: 0.3,
+  out: 80,
+  first: 1,
+  grass: 20,
   extraEvery: 3,
   size: 1.25,
   small: 1.0,
@@ -308,8 +347,13 @@ const FLIGHT = {
   quickChance: 0.25,
 };
 // Maze: lengths in cells, speeds in cells per s, fov: vertical field of view in degrees, rows: picture rows per look
+// lastAt: no figure in the last cells of the way, end: this many cells before its end the next level begins, vary: factors of the gap between two figures, pace: of the sideways swing in rad per s
 const MAZE = {
   size: 13,
+  lastAt: 1.5,
+  end: 1.6,
+  vary: [0.75, 1.25],
+  pace: 1.8,
   sizeMax: 21,
   wayMax: 45,
   straight: 0.65,
@@ -370,7 +414,7 @@ const COMIC_BURST = {
   wide: 1.45,
   tilt: 0.22,
   pop: 0.12,
-  colors: ['#ffe14d', '#ff8a3d', '#7dfff0', '#ff9ac0'],
+  colors: THEME.burst,
 };
 const FX = {
   shards: 14,

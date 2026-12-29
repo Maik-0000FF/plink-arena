@@ -23,7 +23,7 @@ function mouseAim() {
 window.addEventListener('mousedown', e => {
   if (e.button !== 0 || e.target.closest?.('button, input, #panel')) return;
   if (G.camTest) {
-    if (CAM.visible()) G.testHits.push({ x: CAM.aim.sx, y: CAM.aim.sy });
+    trialShot();
     return;
   }
   if (!G.running || G.paused) return;
@@ -32,16 +32,11 @@ window.addEventListener('mousedown', e => {
 window.addEventListener('keydown', e => {
   // Shortcuts of the browser such as Ctrl+C
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  // Held down, Esc would leave more than one level
+  if (e.code === 'Escape' && e.repeat) return;
   if (G.camTest) {
-    if (e.code === 'KeyC') centerCamera();
-    else if (e.code === 'KeyL') nextLight();
-    else if (e.code === 'Digit1' || e.code === 'Digit2') changeLight(e.code === 'Digit2' ? 1 : -1);
-    else if (e.code === 'KeyT') G.testPage = G.testPage === 'mess' ? 'scheibe' : 'mess';
-    else if (e.code === 'KeyX') G.testHits = [];
-    else if (e.code === 'KeyV') {
-      const ids = Object.keys(SIGHTS);
-      G.testSight = ids[(ids.indexOf(G.testSight) + 1) % ids.length];
-    } else if (e.code === 'Escape') showMenu();
+    // An open list handles its keys itself
+    if (!UI.closeOpen && !e.defaultPrevented) pressTestKey(e.code);
     return;
   }
   // In the menu Esc leads back one level, open select lists handle it themselves
@@ -53,7 +48,6 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
-    if (e.repeat) return;
     if (G.paused && !byId('pauseKeys').classList.contains('hidden')) showPauseKeys(false);
     else setPaused(!G.paused);
     return;
@@ -69,6 +63,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => {
   refitLane();
+  clearFullscreenNote();
   if (menuPage === 'einstellungen') M.sightView.redraw();
 });
 // The context menu of the browser stays closed: a right click in the heat of the game should not open anything
@@ -89,7 +84,7 @@ function setPaused(on) {
   byId('pauseNote').textContent = '';
   G.paused = on;
   setInFront(!on);
-  document.getElementById('pause').classList.toggle('hidden', !on);
+  byId('pause').classList.toggle('hidden', !on);
   if (on) {
     AUDIO.stopLoop();
     showPauseKeys(false);
@@ -106,6 +101,7 @@ document.addEventListener('visibilitychange', () => {
 function pauseButton(parent) {
   const b = UI.button(parent, {
     label: T('Pause'),
+    small: true,
     onClick: () => {
       b.blur();
       setPaused(true);
@@ -141,7 +137,7 @@ function buildOverlays() {
   const row = el('div', 'btnrow');
   byId('pauseKeys').append(row);
   UI.button(row, { label: T('Zurück'), onClick: () => showPauseKeys(false) });
-  pauseButton(document.getElementById('stage')).id = 'pauseBtn';
+  pauseButton(byId('stage')).id = 'pauseBtn';
   UI.button(rb, { label: T('Noch einmal spielen'), primary: true, onClick: startRun });
   UI.button(rb, { label: T('Spiel wählen'), onClick: () => showMenu('spiele') });
   UI.button(rb, { label: T('Hauptmenü'), onClick: () => showMenu('haupt') });

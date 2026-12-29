@@ -5,6 +5,8 @@
 /* ======================================================================
    Building blocks of the interface (built once, used everywhere)
    ====================================================================== */
+// Open list of a choice, in CSS pixels. room: smallest height that is enough for the entries, gap: to the button, edge: to the window
+const LIST = { room: 160, gap: 2, edge: 8 };
 const UI = {
   closeOpen: null,
   ids: 0,
@@ -32,7 +34,16 @@ const UI = {
     control.setAttribute('aria-describedby', UI.name(h, 'hint'));
     field.append(h);
   },
-  choice(parent, { label, hint, options, value, onChange }) {
+  /* Button with a list. preview(canvas, value) is optional and draws a picture above the entries of the open list.
+     Without enough room for picture and entries there is no picture
+     Action                                    Preview         Value
+     list opens                                current entry   stays
+     pointer, arrow keys, Home or End          that entry      stays
+     click on an entry, Enter or space         list closes     that entry
+     click or wheel on the picture             stays, scrolls  stays
+     page scrolls, window changes its size     list closes     stays
+     Escape, Tab, click beside the list        list closes     stays */
+  choice(parent, { label, hint, options, value, onChange, preview }) {
     const wrap = el('div', 'ui-field'),
       lab = el('div', 'ui-label'),
       btn = el('button', 'ui-choice');
@@ -50,6 +61,8 @@ const UI = {
       cur = value,
       disabled = false,
       list = null,
+      items = null,
+      picture = null,
       hi = 0;
     const render = () => {
       let o = opts.find(x => x.value === cur);
@@ -64,18 +77,26 @@ const UI = {
     const close = () => {
       if (!list) return;
       list.remove();
-      list = null;
+      list = items = picture = null;
       UI.closeOpen = null;
       btn.setAttribute('aria-expanded', 'false');
       btn.removeAttribute('aria-controls');
       btn.removeAttribute('aria-activedescendant');
     };
     const mark = () => {
-      [...list.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
-      const c = list.children[hi];
+      [...items.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
+      const c = items.children[hi];
       if (!c) return;
       c.scrollIntoView({ block: 'nearest' });
       btn.setAttribute('aria-activedescendant', c.id);
+    };
+    const show = () => {
+      if (picture) preview(picture, opts[hi].value);
+    };
+    const reach = i => {
+      hi = i;
+      mark();
+      show();
     };
     const select = v => {
       close();
@@ -89,9 +110,21 @@ const UI = {
       if (disabled || !opts.length) return;
       if (UI.closeOpen) UI.closeOpen();
       list = el('div', 'ui-list');
-      list.setAttribute('role', 'listbox');
-      list.setAttribute('aria-labelledby', lab.id);
-      btn.setAttribute('aria-controls', UI.name(list, 'list'));
+      // Otherwise the button would lose the focus, and the list would close
+      list.addEventListener('mousedown', e => e.preventDefault());
+      if (preview) {
+        picture = el('canvas', 'ui-preview');
+        // Screen readers read out the name of the entry
+        picture.setAttribute('aria-hidden', 'true');
+        // The wheel counts in pixels or in lines
+        picture.addEventListener('wheel', e => items.scrollBy(0, e.deltaY * (e.deltaMode ? items.children[0].offsetHeight : 1)));
+        list.append(picture);
+      }
+      items = el('div', 'ui-items');
+      items.setAttribute('role', 'listbox');
+      items.setAttribute('aria-labelledby', lab.id);
+      btn.setAttribute('aria-controls', UI.name(items, 'list'));
+      list.append(items);
       hi = Math.max(
         0,
         opts.findIndex(o => o.value === cur),
@@ -102,29 +135,32 @@ const UI = {
         it.setAttribute('aria-selected', String(o.value === cur));
         UI.name(it, 'option');
         it.addEventListener('mousedown', e => {
-          e.preventDefault();
-          if (e.button !== 0) return;
-          select(o.value);
+          if (e.button === 0) select(o.value);
         });
         it.addEventListener('mousemove', () => {
-          if (hi !== i) {
-            hi = i;
-            mark();
-          }
+          if (hi !== i) reach(i);
         });
-        list.append(it);
+        items.append(it);
       });
       document.body.append(list);
       const r = btn.getBoundingClientRect(),
-        below = window.innerHeight - r.bottom - 8,
-        above = r.top - 8;
+        below = window.innerHeight - r.bottom - LIST.edge,
+        above = r.top - LIST.edge;
       list.style.minWidth = r.width + 'px';
       list.style.left = r.left + 'px';
-      if (below >= 160 || below >= above) {
-        list.style.top = r.bottom + 2 + 'px';
+      // Drawn before the list gets its place, so that its height is known. The entries begin below it
+      show();
+      let need = LIST.room + items.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (picture && Math.max(below, above) < need) {
+        picture.remove();
+        picture = null;
+        need = LIST.room;
+      }
+      if (below >= need || below >= above) {
+        list.style.top = r.bottom + LIST.gap + 'px';
         list.style.maxHeight = below + 'px';
       } else {
-        list.style.bottom = window.innerHeight - r.top + 2 + 'px';
+        list.style.bottom = window.innerHeight - r.top + LIST.gap + 'px';
         list.style.maxHeight = above + 'px';
       }
       UI.closeOpen = close;
@@ -147,20 +183,16 @@ const UI = {
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        hi = Math.min(opts.length - 1, hi + 1);
-        mark();
+        reach(Math.min(opts.length - 1, hi + 1));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        hi = Math.max(0, hi - 1);
-        mark();
+        reach(Math.max(0, hi - 1));
       } else if (e.key === 'Home') {
         e.preventDefault();
-        hi = 0;
-        mark();
+        reach(0);
       } else if (e.key === 'End') {
         e.preventDefault();
-        hi = opts.length - 1;
-        mark();
+        reach(opts.length - 1);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         select(opts[hi].value);
@@ -230,6 +262,10 @@ const UI = {
         inp.value = v;
         take(v);
       },
+      // The value stays until the next set()
+      setMin(v) {
+        inp.min = v;
+      },
       setDisabled(d) {
         inp.disabled = d;
         wrap.classList.toggle('off', d);
@@ -239,12 +275,33 @@ const UI = {
       },
     };
   },
-  button(parent, { label, onClick, primary }) {
-    const b = el('button', 'ui-btn' + (primary ? ' primary' : ''), label);
+  button(parent, { label, onClick, primary, small }) {
+    const b = el('button', 'ui-btn' + (primary ? ' primary' : '') + (small ? ' small' : ''), label);
     b.type = 'button';
     b.addEventListener('click', onClick);
     parent.append(b);
     return b;
+  },
+  // Text that changes without moving what follows: takes the room of the longest one. Returns show(text), '' for none of them
+  steady(parent, cls, texts) {
+    const wrap = el('div', 'ui-steady ' + cls),
+      all = texts.map(text => el('span', '', text));
+    wrap.append(...all);
+    parent.append(wrap);
+    const show = text => all.forEach((e, i) => e.classList.toggle('shown', texts[i] === text));
+    show('');
+    return show;
+  },
+  // Heading that shows and hides what belongs to it, closed at first. Returns the element for the content
+  fold(parent, label) {
+    const b = el('button', 'ui-fold', label),
+      body = el('div', 'hidden');
+    b.type = 'button';
+    b.setAttribute('aria-expanded', 'false');
+    b.setAttribute('aria-controls', UI.name(body, 'fold'));
+    b.addEventListener('click', () => b.setAttribute('aria-expanded', String(!body.classList.toggle('hidden'))));
+    parent.append(b, body);
+    return body;
   },
   // Vertical list of large buttons, works with the arrow keys
   menuList(parent, items) {
@@ -342,3 +399,12 @@ const UI = {
 document.addEventListener('mousedown', e => {
   if (UI.closeOpen && !e.target.closest('.ui-list') && !e.target.closest('.ui-choice')) UI.closeOpen();
 });
+// The list is not part of the page and would stay behind
+document.addEventListener(
+  'scroll',
+  e => {
+    if (UI.closeOpen && !e.target.closest?.('.ui-list')) UI.closeOpen();
+  },
+  true,
+);
+window.addEventListener('resize', () => UI.closeOpen && UI.closeOpen());

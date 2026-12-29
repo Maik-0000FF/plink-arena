@@ -10,8 +10,8 @@
    The library measures, this file holds evaluation, instructions and display.
    ====================================================================== */
 const MEASURE = {
-  dot: 0.011, // Radius of the dots as a share of the shorter side
-  ringAt: 4.4, // clear surroundings and ring of the display in radii, so that the display does not disturb the measurement
+  clear: 4, // radii of the black surroundings that the library draws around a dot. A test compares it
+  ringAt: 4.4, // ring of the display in radii, outside of them
   grid: 50,
   rings: [25, 50, 100],
   labelAt: 1.25, // rad
@@ -25,7 +25,11 @@ const MEASURE = {
   flashMin: 180,
   flashMax: 420,
   flashLimit: 1500, // ms
-  textAt: [-0.53, -0.2], // Lines of the instructions as shares of half the height, clear of the dots
+  textAt: -0.4, // Message as a share of half the height, clear of the dots
+  cross: { gap: 1, size: 6, width: 1.5 }, // radii of the dots from the middle to the arms and to their ends, line width in pixels
+  darkSize: 2, // radii of the disc that hides the center dot in the latency measurement
+  amountAt: 14, // pixels from the ring to the middle of the amount
+  lines: { good: 2, fair: 3, bad: 4.5 }, // width of ring and arrow in pixels, on gray the colors alone are hard to tell apart
 };
 // Instruction for each side that still needs images
 const LENS_MOVE = {
@@ -35,6 +39,15 @@ const LENS_MOVE = {
   below: 'Bewege die Kamera nach unten und ziele weiter auf die Mitte',
 };
 const LENS_MORE = 'Ziele aus weiteren Richtungen auf die Mitte';
+const EXPOSURE_GUIDE = 'https://github.com/Maik-0000FF/plink-arena/blob/main/docs/EXPOSURE.md';
+const LENS_SIDES = { left: 'Links', right: 'Rechts', above: 'Oben', below: 'Unten' };
+const LENS_PREPARE = [
+  'Stelle oben Größe und Form deines Bildschirms ein. Davon hängt ab, ob die Messung stimmt.',
+  'Alle vier Eckmarken müssen im Kamerabild sein. An einem Monitor passt etwa 1 m Abstand.',
+  'Bewege die ganze Kamera nach links, rechts, oben und unten und ziele dabei weiter auf die Mitte. Drehen auf der Stelle reicht nicht.',
+  'Halte in jeder Richtung mehrmals kurz still.',
+  'Verschwinden die Marken bei Bewegung, schalte den Autofokus der Kamera aus und stelle die Belichtung fest ein.',
+];
 /* Result of the library       Message
    ok                          field of view, and the calculated distance to check with a tape measure
    flat, vague, few            directions too similar, move further to the side
@@ -50,7 +63,7 @@ const LENS_FAILED = {
 // dots: { x, y, e: smoothed error in mm or null } in pixels from the top left corner
 const CHECK = {};
 function resetMeasure() {
-  Object.assign(CHECK, { dots: [], rest: [], delay: null, flash: null, dark: false, text: '', hint: '', lens: null });
+  Object.assign(CHECK, { dots: [], rest: [], delay: null, flash: null, dark: false, text: '', lens: null });
 }
 resetMeasure();
 function measureActive() {
@@ -92,17 +105,19 @@ function restSpread() {
 
 /* ---------- Latency: the center dot goes dark, measured until the evaluation reports it ---------- */
 function startDelay() {
-  // Ends a calibration that is under way, and takes its texts away
-  CAM.pointer.cancelCalibration();
-  CHECK.lens = CHECK.delay = null;
-  CHECK.text = CHECK.hint = '';
-  CHECK.flash = { times: [], since: null, next: performance.now() + MEASURE.flashMin };
-  CHECK.dark = false;
+  closeLens();
+  CHECK.delay = null;
+  CHECK.text = '';
+  withScreen(() => {
+    CHECK.flash = { times: [], since: null, next: performance.now() + MEASURE.flashMin };
+    CHECK.dark = false;
+  });
 }
 function stepFlash(now) {
   const F = CHECK.flash;
   if (!F) return;
-  if (F.since === null && now >= F.next) {
+  // Without images nobody would see the dot go dark, for example right after the start of the camera
+  if (F.since === null && now >= F.next && CAM.fps) {
     CHECK.dark = !CHECK.dark;
     F.since = now;
   } else if (F.since !== null && now - F.since > MEASURE.flashLimit) {
@@ -126,39 +141,149 @@ function watchFlash(lit) {
 }
 
 /* ---------- Lens calibration: field of view and curve from several directions ---------- */
-function startLens() {
+/* The guide on the test pattern. CHECK.lens is null while it is closed
+   Step      Shows                                              Buttons
+   ready     values of the screen, what to prepare              Start takes the values over, Cancel drops them
+   run       next direction, directions done, progress          Cancel
+   ok        field of view, distance to check                   Done, Repeat
+   failed    reason, and what helps                             Repeat, Cancel
+   failed    screen and measurement do not match                Check screen (back to ready), Cancel
+   Esc, the latency measurement, the target and leaving the setup close it in every step */
+let guide = null,
+  // What had the focus before the guide opened
+  guideFrom = null;
+function openLens() {
   CHECK.flash = null;
   CHECK.dark = false;
-  CHECK.lens = null;
-  CHECK.text = T(LENS_MOVE.left);
-  CHECK.hint = '';
-  CAM.pointer.calibrate();
+  CHECK.text = '';
+  CAM.pointer.cancelCalibration();
+  if (!guide) guideFrom = document.activeElement;
+  showLens('ready');
+}
+function runLens() {
+  withScreen(() => {
+    showLens('run');
+    CAM.pointer.calibrate();
+  });
+}
+// Also drops what waits for the camera
+function closeLens() {
+  CHECK.lens = waitingAction = null;
+  if (UI.closeOpen) UI.closeOpen();
+  if (guide) {
+    // Only when the focus would be lost with the guide
+    const back = guide.contains(document.activeElement) && guideFrom;
+    guide.remove();
+    if (back) back.focus();
+  }
+  guide = guideFrom = null;
+  if (CAM.pointer) CAM.pointer.cancelCalibration();
+}
+function lensFound() {
+  return T('Bildwinkel {0}°, berechneter Abstand {1} cm', fmt(CHECK.lens.fov, 1), CAM.visible() ? fmt(CAM.dist / 10, 0) : '-');
+}
+const LENS_STEPS = {
+  ready(box) {
+    const list = el('ol', 'p-steps'),
+      fields = el('div', 'guide-fields'),
+      draft = screenDraft(fields);
+    for (const text of LENS_PREPARE) list.append(el('li', '', T(text)));
+    const more = el('a', '', T('Autofokus und Belichtung einstellen'));
+    more.href = EXPOSURE_GUIDE;
+    more.target = '_blank';
+    more.rel = 'noopener noreferrer';
+    box.append(fields, list, more);
+    return [
+      [
+        'Starten',
+        () => {
+          draft.take();
+          runLens();
+        },
+      ],
+      ['Abbrechen', closeLens],
+    ];
+  },
+  run(box) {
+    const { lens } = CHECK,
+      texts = [...Object.values(LENS_MOVE), LENS_MORE].map(text => T(text)),
+      say = UI.steady(box, 'guide-now', texts),
+      sides = el('div', 'guide-sides'),
+      marks = Object.entries(LENS_SIDES).map(([side, name]) => {
+        const e = el('span');
+        sides.append(e);
+        return { e, side, name: T(name) };
+      }),
+      count = el('div', 'p-note');
+    box.append(sides, count);
+    lens.update = ({ frames, needed, missing }) => {
+      say(T(missing.length ? LENS_MOVE[missing[0]] : LENS_MORE));
+      for (const { e, side, name } of marks) {
+        const done = !missing.includes(side);
+        e.textContent = (done ? GRADE_SIGN.good : GRADE_SIGN.open) + ' ' + name;
+        e.classList.toggle('done', done);
+      }
+      count.textContent = !needed ? '\u00a0' : T('Halte zwischendurch kurz still ({0} von {1})', Math.min(frames, needed), needed);
+    };
+    // Until the first camera image. The empty line keeps the room of the progress
+    lens.update({ missing: Object.keys(LENS_SIDES) });
+    return [['Abbrechen', closeLens]];
+  },
+  ok(box) {
+    HUD.lensFound = el('div', 'guide-now', lensFound());
+    box.append(HUD.lensFound, el('div', 'p-note', T('Prüfe den Abstand mit einem Maßband: vom Objektiv bis zur Mitte des Bildschirms')));
+    return [
+      ['Fertig', closeLens],
+      ['Wiederholen', runLens],
+    ];
+  },
+  failed(box) {
+    box.append(el('div', 'guide-now', T(LENS_FAILED[CHECK.lens.result])));
+    return [CHECK.lens.result === 'poor' ? ['Bildschirm prüfen', openLens] : ['Wiederholen', runLens], ['Abbrechen', closeLens]];
+  },
+};
+function showLens(step, facts) {
+  if (guide) guide.remove();
+  CHECK.lens = { step, ...facts };
+  const head = el('div', 'p-title', T('Linse einmessen')),
+    row = el('div', 'btnrow');
+  guide = el('section', 'guide' + (step === 'run' ? ' measuring' : ''));
+  guide.tabIndex = -1;
+  guide.setAttribute('aria-labelledby', UI.name(head, 'guide'));
+  guide.append(head);
+  const buttons = LENS_STEPS[step](guide).map(([label, onClick], i) =>
+    UI.button(row, { label: T(label), primary: i === 0 && step !== 'run', small: true, onClick }),
+  );
+  guide.append(row);
+  byId('stage').append(guide);
+  // While it measures no button has the focus, a key pressed by accident would end it
+  (step === 'run' ? guide : buttons[0]).focus();
 }
 function takeLens({ result, fov, k1, curve, frames, needed, missing }) {
-  if (!G.camTest || result === 'stopped') return;
-  if (!result) {
-    CHECK.text = T(missing.length ? LENS_MOVE[missing[0]] : LENS_MORE);
-    CHECK.hint = T('Halte zwischendurch kurz still ({0} von {1})', Math.min(frames, needed), needed);
-    return;
+  if (!G.camTest || CHECK.lens?.step !== 'run' || result === 'stopped') return;
+  if (!result) CHECK.lens.update({ frames, needed, missing });
+  else if (result !== 'ok') showLens('failed', { result });
+  else {
+    M.hfov.set(fov);
+    store('setup_hfov', fov);
+    store('setup_k1', k1);
+    // Field of view, distortion and curve belong together, the measurement delivers all three
+    setScreenCurve(curve);
+    // The library works with it already
+    CAM.screen = screenValues();
+    CHECK.dots = [];
+    showLens('ok', { fov });
   }
-  CHECK.hint = '';
-  if (result !== 'ok') {
-    CHECK.text = T(LENS_FAILED[result]);
-    return;
-  }
-  M.hfov.set(fov);
-  store('setup_hfov', fov);
-  store('setup_k1', k1);
-  // Field of view, distortion and curve belong together, the measurement delivers all three
-  setScreenCurve(curve);
-  CHECK.dots = [];
-  CHECK.lens = fov;
 }
 
 /* ---------- Display ---------- */
+// Colors of the test pattern for its background
+function measureColors() {
+  return CAM.pointer.background ? { ...THEME.measure, ...THEME.measureOnGray } : THEME.measure;
+}
 // Grid and circles, below the corner marks
 function drawMeasureGrid() {
-  const S1 = THEME.measure,
+  const S1 = measureColors(),
     mm = mmPerPixel(),
     cx = W / 2,
     cy = Hh / 2,
@@ -188,47 +313,73 @@ function drawMeasureGrid() {
   for (const q of MEASURE.rings)
     ctx.fillText(q + ' mm', cx + (q / mm) * Math.cos(MEASURE.labelAt), cy - (q / mm) * Math.sin(MEASURE.labelAt) - 9 * UI_SCALE);
 }
-// Errors at the dots and the instructions, above the corner marks
-function drawMeasure() {
-  const S1 = THEME.measure,
+// Radius of the dots in pixels
+function dotRadius() {
+  return Math.min(W, Hh) * CameraPointer.DOT_RADIUS;
+}
+// Where the camera points while measuring. The library keeps the surroundings of the dots free,
+// so the arms are long enough to be seen beside a dot. Most sights would disappear there
+function drawAimCross() {
+  const r = dotRadius(),
+    { gap, size, width } = MEASURE.cross;
+  ctx.save();
+  ctx.translate(W / 2 + CAM.aim.sx, Hh / 2 + CAM.aim.sy);
+  ctx.rotate((CAM.aim.cant * Math.PI) / 180);
+  ctx.strokeStyle = measureColors().cross;
+  ctx.lineWidth = width * UI_SCALE;
+  ctx.beginPath();
+  for (const s of [-1, 1]) {
+    ctx.moveTo(s * gap * r, 0);
+    ctx.lineTo(s * size * r, 0);
+    ctx.moveTo(0, s * gap * r);
+    ctx.lineTo(0, s * size * r);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+// Height of the amount for a dot at y: towards the middle, on the other side the black edge of the marks may be
+function amountY(y, ring) {
+  return y + (y > Hh / 2 ? -1 : 1) * (ring + MEASURE.amountAt * UI_SCALE);
+}
+// Errors at the dots, below the corner marks and the dots
+function drawErrors() {
+  const S1 = measureColors(),
     mm = mmPerPixel(),
-    r = Math.min(W, Hh) * MEASURE.dot,
+    r = dotRadius(),
     center = CHECK.dots.length ? centerDot(CHECK.dots) : -1;
-  stepFlash(performance.now());
-  if (CHECK.dark) circle(ctx, W / 2, Hh / 2, r * 2, S1.back);
   CHECK.dots.forEach(({ x, y, e }, i) => {
     if (!e || (i === center && CHECK.flash)) return;
     // Magnified error arrow with the amount beside it. Both outside of the dot, so that they do not disturb the measurement
     const d = Math.hypot(e.x, e.y),
-      color = d <= MEASURE.good ? S1.good : d <= MEASURE.fair ? S1.fair : S1.bad,
+      grade = d <= MEASURE.good ? 'good' : d <= MEASURE.fair ? 'fair' : 'bad',
       a = Math.atan2(e.y, e.x),
       from = r * MEASURE.ringAt,
       to = from + (d * MEASURE.zoom) / mm;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2 * UI_SCALE;
+    ctx.strokeStyle = S1[grade];
+    ctx.lineWidth = MEASURE.lines[grade] * UI_SCALE;
     ctx.beginPath();
-    ctx.arc(x, y, from, 0, TAU);
+    // A thicker ring grows outwards, inside is the black disc of the dot
+    ctx.arc(x, y, from + ((MEASURE.lines[grade] - MEASURE.lines.good) / 2) * UI_SCALE, 0, TAU);
     ctx.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from);
     ctx.lineTo(x + Math.cos(a) * to, y + Math.sin(a) * to);
     ctx.stroke();
     ctx.font = Math.round(S1.labelPx * UI_SCALE) + 'px ' + THEME.font.hud;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(fmt(d, 2) + ' mm', x, y + from + 14 * UI_SCALE);
+    ctx.fillStyle = S1[grade];
+    ctx.fillText(fmt(d, 2) + ' mm', x, amountY(y, from));
   });
-  const lines =
-    CHECK.lens === null
-      ? [CHECK.text, CHECK.hint]
-      : [
-          T('Bildwinkel {0}°, berechneter Abstand {1} cm', fmt(CHECK.lens, 1), CAM.visible() ? fmt(CAM.dist / 10, 0) : '-'),
-          T('Prüfe den Abstand mit einem Maßband: vom Objektiv bis zur Mitte des Bildschirms'),
-        ];
+}
+// Dark center of the latency measurement and its message, above the dots
+function drawMeasure() {
+  const S1 = measureColors();
+  stepFlash(performance.now());
+  if (CHECK.dark) circle(ctx, W / 2, Hh / 2, dotRadius() * MEASURE.darkSize, S1.back);
   ctx.font = Math.round(S1.textPx * UI_SCALE) + 'px ' + THEME.font.face;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = S1.good;
-  lines.forEach((s, i) => ctx.fillText(s, W / 2, (Hh / 2) * (1 + MEASURE.textAt[i])));
+  ctx.fillText(CHECK.text, W / 2, (Hh / 2) * (1 + MEASURE.textAt));
 }
 function measureRows(s) {
   hudRow(s, 'chkMean', 'Fehler im Mittel');
@@ -240,6 +391,7 @@ function updateMeasureRows() {
   const m = measureSummary(),
     r = restSpread(),
     mm = v => fmt(v, 2) + ' mm';
+  if (CHECK.lens?.step === 'ok') put('lensFound', lensFound());
   put('chkMean', m ? mm(m.mean) : '-');
   put('chkMax', m ? mm(m.max) + ' (' + T('{0} Punkte', m.n) + ')' : '-');
   put('chkRest', r === null ? '-' : mm(r));

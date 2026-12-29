@@ -32,9 +32,7 @@ function starStand(c, h) {
     c.fillRect(x - w, y, 2 * w, l);
   };
   c.save();
-  c.shadowColor = S.shadowDeep;
-  c.shadowBlur = 12;
-  c.shadowOffsetX = 5;
+  softShadow(c, SOFT.stand);
   tube(0, 0, 21, h);
   c.restore();
   for (let y = 70; y < h; y += 120) {
@@ -61,7 +59,7 @@ function drawStand(c, m) {
 function starArms(c, th) {
   const A = STAR.arm;
   for (let i = 0; i < STAR.plates; i++) {
-    const a = th + (i * 2 * Math.PI) / STAR.plates,
+    const a = th + (i * TAU) / STAR.plates,
       lit = Math.cos(a + Math.PI / 4);
     c.save();
     c.rotate(a);

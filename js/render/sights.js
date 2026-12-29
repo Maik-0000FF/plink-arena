@@ -9,10 +9,11 @@
    All of them tilt with the camera. fixed: part that stays level. lit: glows in the chosen color, center: illuminated center of a black sight. color: key from THEME.sight. draw(p, i): p drawing helper, i readings (see sightInfo)
    rear(p): rear part of a sight with two parts, draw is the front part then. When the player lines them up, both move against each other, see sightPlanes
    ====================================================================== */
-const TAU = Math.PI * 2;
 const SIGHT_GROUPS = { klassisch: 'Klassisch', optik: 'Zielfernrohr', visier: 'Mechanische Visierung', zukunft: 'Futuristisch' };
 // Mil-dot: gap in the center, distance and number of the dots on each arm, end of the thick bars
 const MIL_DOT = { inner: 6, step: 16, dots: 4, outer: 130 };
+// Sight at the first start. It is illuminated, so it also shows the colors of the illumination
+const FIRST_SIGHT = 'kreuz';
 // The readings of the futuristic sights are part of their picture and stay the same in every language
 const SIGHTS = {
   kreuz: {
@@ -255,23 +256,16 @@ const SIGHTS = {
   },
   aus: { name: 'Aus (eigene Visierung am Controller)', group: 'klassisch', draw: () => {} },
 };
-const AXES = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ],
-  LOCK_REACH = 60;
+const LOCK_REACH = 60;
 function sightOptions() {
   return Object.entries(SIGHTS).map(([k, s]) => opt(k, T(SIGHT_GROUPS[s.group]) + ': ' + T(s.name)));
 }
 
-// LEDs: core color of the core, hot overexposed center, glow the glow around it. The values imitate common red (650 nm) and green (525 nm) diodes
 const LEDS = {
   aus: { name: 'Aus' },
-  rot: { name: 'Rot', core: '#ff2414', hot: '#ffc9b8', glow: '255,30,12' },
-  gruen: { name: 'Grün', core: '#2dff52', hot: '#e6ffe2', glow: '40,255,90' },
-  bernstein: { name: 'Bernstein', core: '#ffa31a', hot: '#fff0c8', glow: '255,150,20' },
+  rot: { name: 'Rot', ...THEME.leds.rot },
+  gruen: { name: 'Grün', ...THEME.leds.gruen },
+  bernstein: { name: 'Bernstein', ...THEME.leds.bernstein },
 };
 const LED = {
   power: 0.6,
@@ -291,12 +285,13 @@ function ledPen(c, id, power) {
   const L = LEDS[id],
     b = clamp(power, 0, 1),
     base = sightPen(c, 'red'),
+    scale = canvasScale(c),
     light = (paint, w) => {
       c.save();
       c.globalCompositeOperation = 'lighter';
       c.shadowColor = 'rgba(' + L.glow + ',' + (0.35 + 0.65 * b).toFixed(2) + ')';
       for (const [far, much] of LED.halos) {
-        c.shadowBlur = (LED.spread + LED.bloom * b * far) * UI_SCALE;
+        c.shadowBlur = (LED.spread + LED.bloom * b * far) * scale;
         c.globalAlpha = (0.25 + 0.75 * b) * much;
         paint(w + 1.5 * b, 'rgba(' + L.glow + ',1)');
       }
@@ -392,7 +387,7 @@ function sightPen(c, color) {
       halo = name === 'black' ? THEME.sight.haloLight : THEME.sight.haloDark;
     },
     glow(r) {
-      c.shadowBlur = r;
+      c.shadowBlur = r * canvasScale(c);
       c.shadowColor = r ? ink : 'transparent';
     },
     line(x0, y0, x1, y1, w = 2) {
@@ -495,9 +490,10 @@ function sightInfo(V) {
   const A = CAM.aim,
     now = performance.now() / 1000,
     dt = now - SIGHT_MOVE.t;
-  if (dt > 0.02) {
-    const v = dt < 0.5 ? (((Math.hypot(A.sx - SIGHT_MOVE.x, A.sy - SIGHT_MOVE.y) * mmPerPixel()) / Math.max(1, CAM.dist)) * 1000) / dt : 0;
-    SIGHT_MOVE.speed += (v - SIGHT_MOVE.speed) * 0.15;
+  if (dt > UNREST.every) {
+    const v =
+      dt < UNREST.gap ? (((Math.hypot(A.sx - SIGHT_MOVE.x, A.sy - SIGHT_MOVE.y) * mmPerPixel()) / Math.max(1, CAM.dist)) * 1000) / dt : 0;
+    SIGHT_MOVE.speed += (v - SIGHT_MOVE.speed) * UNREST.follow;
     SIGHT_MOVE.x = A.sx;
     SIGHT_MOVE.y = A.sy;
     SIGHT_MOVE.t = now;
@@ -565,8 +561,8 @@ function drawSight(c, kind, x, y, info, scale = UI_SCALE) {
   if (S0.fixed) S0.fixed(sightPen(c, S0.color), info);
   c.restore();
 }
-// Sample picture for the menu
-function previewSight(canvas, kind) {
+// Sample picture for the menu. led: { id, power } instead of the chosen illumination
+function previewSight(canvas, kind, led) {
   const k = panelRatio(),
     w = canvas.clientWidth || 240,
     h = 130;
@@ -577,7 +573,7 @@ function previewSight(canvas, kind) {
   c.scale(k, k);
   c.fillStyle = linear(c, 0, 0, w, h, THEME.sight.preview);
   c.fillRect(0, 0, w, h);
-  drawSight(c, kind, w / 2, h / 2, { time: 1, cant: 4, dist: 1.2, speed: 3.4, near: 0.5, lock: false }, 0.9);
+  drawSight(c, kind, w / 2, h / 2, { time: 1, cant: 4, dist: 1.2, speed: 3.4, near: 0.5, lock: false, led }, 0.9);
 }
 // Switch to the next sight in the game and in the camera setup
 function nextSight() {

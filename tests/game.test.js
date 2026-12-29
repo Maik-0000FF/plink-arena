@@ -50,6 +50,7 @@ class Path {
     }
     return inside;
   }
+  arc() {}
 }
 
 // Everything else of the page: accepts every access and every call
@@ -68,10 +69,31 @@ function dummy() {
   });
 }
 
+// The canvas of the game: keeps what is set, such as fillStyle, and notes each call together with it while DRAWN.on is set
+const DRAWN = Object.assign([], { on: false });
+const picture = new Proxy(
+  {},
+  {
+    get(set, key) {
+      if (key === 'isPointInPath') return (shape, x, y) => shape.contains(x, y);
+      if (key in set) return set[key];
+      return (...args) => {
+        if (DRAWN.on) DRAWN.push({ call: key, args, ...set });
+        return dummy();
+      };
+    },
+  },
+);
+const others = dummy(),
+  view = new Proxy(others, { get: (_, key) => (key === 'getContext' ? () => picture : others[key]) });
+
 const stored = {};
 const page = vm.createContext({
   console,
-  document: dummy(),
+  DRAWN,
+  document: new Proxy(others, {
+    get: (_, key) => (key === 'getElementById' ? id => (id === 'view' ? view : dummy()) : others[key]),
+  }),
   window: dummy(),
   getComputedStyle: dummy(),
   URL: dummy(),
@@ -80,6 +102,9 @@ const page = vm.createContext({
   Path2D: Path,
   navigator: { language: 'de' },
   screen: { width: 1920, height: 1080 },
+  innerWidth: 1920,
+  innerHeight: 1080,
+  matchMedia: () => ({ matches: false }),
   performance: { now: () => 0 },
   requestAnimationFrame: () => 0,
   setInterval: () => 0,
@@ -92,7 +117,8 @@ const page = vm.createContext({
     },
   },
 });
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// Scripts in a comment are not loaded
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
 // main.js starts the frame loop and builds the menus, the test needs neither
 const scripts = [...html.matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]).filter(file => file !== 'js/main.js');
 for (const file of scripts) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), page, { filename: file });
@@ -106,10 +132,10 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, setTimeout:writable, navigator,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, GRADE_SIGN, SETUP_HELP, openLens, showTestPage, startDelay, setScreenCurve:writable, screenDraft:writable, screenFields:writable, SETUP, showLens:writable, offerTrial:writable, runLens, waitForCamera:writable, screenValues, closeLens, withScreen:writable, DPR:writable, layer:writable, CACHE, SCENES, SOFT, paintCloseup, drawStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
-   updateMaze, update, loseLife, bestText, supportProblem, startGame:writable, offerSetup:writable */
+   updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
 inGame(() => {
   W = 1600;
   Hh = 900;
@@ -350,17 +376,18 @@ check(
         Hh = h;
         startGame('invasion');
         G.run.lives = 3;
-        const { targets } = G.run.lane,
+        const lane = G.run.lane,
+          { targets } = lane,
           first = { x: targets[0].x, y: targets[0].y };
-        let steps = 0;
-        while (targets[0].y === first.y && steps < 200) {
-          G.time += 1;
+        // Longer than any formation needs, so that the test ends without steps as well
+        const until = G.time + 200 * INVASION.pace[0];
+        while (targets[0].y === first.y && G.time < until) {
+          G.time += 0.01;
           update(0);
-          steps++;
         }
         // Outermost figure at the turn, still inside of the picture
         const most = Math.max(...targets.map(t => Math.abs(t.x)));
-        return steps >= INVASION.travel / INVASION.step && most < stageHalf();
+        return lane.beat >= INVASION.travel / INVASION.step && most < stageHalf();
       });
     [W, Hh] = size;
     return result.every(Boolean);
@@ -398,6 +425,436 @@ check(
       found = [after(plain, 68.4), after(plain, 115.37), after(exact, 68.37), after(exact, 115.37), after(exact, 500), after(exact, NaN)];
     document = real;
     return found.join() === '68.4,110,68.37,115.37,110,110';
+  }),
+);
+
+/* The list of a choice, with stand-ins for the elements of the page. After the table of UI.choice in js/ui/controls.js */
+check(
+  'Choice: the preview follows pointer and arrow keys, only a click or Enter chooses',
+  inGame(() => {
+    const real = { document, window },
+      made = [];
+    let kept = 0;
+    window = { innerHeight: 1000 };
+    class Node {
+      constructor(tag) {
+        Object.assign(this, { tag, className: '', children: [], style: {}, on: {}, offsetHeight: 0 });
+        this.classList = { toggle() {} };
+        made.push(this);
+      }
+      setAttribute() {}
+      removeAttribute() {}
+      append(...e) {
+        this.children.push(...e);
+      }
+      remove() {
+        this.gone = true;
+      }
+      scrollIntoView() {}
+      getBoundingClientRect() {
+        return { top: 0, bottom: 0, left: 0, width: 0 };
+      }
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+    }
+    document = { createElement: tag => new Node(tag), body: new Node('body') };
+    const shown = [],
+      chosen = [],
+      last = name => made.findLast(e => e.className.split(' ')[0] === name),
+      entries = () => last('ui-items').children,
+      key = k => last('ui-choice').on.keydown({ key: k, preventDefault() {} }),
+      choice = preview =>
+        UI.choice(new Node('div'), {
+          label: '',
+          options: ['a', 'b', 'c'].map(v => ({ value: v, label: v })),
+          value: 'b',
+          onChange: v => chosen.push(v),
+          preview,
+        });
+    // Drawing the same entry again changes nothing
+    const c = choice((canvas, v) => shown.at(-1) === canvas.tag + v || shown.push(canvas.tag + v)),
+      found = [];
+    last('ui-choice').on.click();
+    entries()[2].on.mousemove();
+    key('ArrowUp');
+    key('ArrowUp');
+    key('End');
+    key('Home');
+    found.push(shown.join() === 'canvasb,canvasc,canvasb,canvasa,canvasc,canvasa', c.get() === 'b' && !chosen.length);
+    // A click beside the entries keeps the focus on the button, so the list stays
+    last('ui-list').on.mousedown({ preventDefault: () => kept++ });
+    found.push(kept === 1 && !last('ui-list').gone);
+    key('Escape');
+    found.push(c.get() === 'b' && !chosen.length);
+    key('Enter');
+    key('ArrowDown');
+    key('Enter');
+    found.push(c.get() === 'c' && chosen.join() === 'c');
+    last('ui-choice').on.click();
+    entries()[0].on.mousedown({ button: 0 });
+    found.push(c.get() === 'a' && chosen.join() === 'c,a');
+    // Without a preview there is no picture
+    const pictures = made.filter(e => e.tag === 'canvas').length;
+    choice();
+    last('ui-choice').on.click();
+    found.push(entries().length === 3 && made.filter(e => e.tag === 'canvas').length === pictures);
+    key('Escape');
+    // Too little room for picture and entries: the entries go first
+    window.innerHeight = 100;
+    choice(() => {});
+    last('ui-choice').on.click();
+    found.push(entries().length === 3 && last('ui-preview').gone);
+    key('Escape');
+    ({ document, window } = real);
+    return found.every(Boolean);
+  }),
+);
+
+check(
+  'Illumination in the list: each entry in its color, a sight without illumination is replaced',
+  inGame(() => {
+    const real = { drawSight, M: { ...M } },
+      drawn = [];
+    M.ledPower = { get: () => 0.7 };
+    drawSight = (c, kind, x, y, { led }) => drawn.push([kind, led.id, led.power].join(' '));
+    for (const kind of ['punkt', 'winkel', 'diopter', 'aus']) {
+      M.sight = { get: () => kind };
+      previewLed(byId('any'), 'gruen');
+    }
+    drawSight = real.drawSight;
+    Object.assign(M, real.M);
+    return drawn.join() === 'punkt gruen 0.7,winkel gruen 0.7,kreuz gruen 0.7,kreuz gruen 0.7';
+  }),
+);
+
+/* ---------- The same course on every screen ---------- */
+
+check(
+  'Pixel Invasion: the same number of steps at every rate, also when the formation is fast',
+  inGame(() => {
+    const steps = rate => {
+      startGame('invasion');
+      const ln = currentLane();
+      G.run.wave = 5;
+      G.time = 0;
+      ln.stepT = 0;
+      ln.shipT = Infinity;
+      // Few figures are fast. High up, so that they do not reach the ground
+      ln.targets = ln.targets.slice(0, 2);
+      for (const t of ln.targets) t.y = -1e6;
+      for (let i = 1; i <= rate * 4; i++) {
+        G.time = i / rate;
+        updateInvasion(ln, 1 / rate);
+      }
+      return ln.beat;
+    };
+    const found = [20, 60, 144].map(steps);
+    return found[0] > 100 && Math.max(...found) - Math.min(...found) <= 1;
+  }),
+);
+check(
+  'Pixel Invasion: even in very high waves not faster than the shortest time between two steps',
+  inGame(() => {
+    startGame('invasion');
+    const ln = currentLane();
+    G.run.wave = 30;
+    G.time = 0;
+    ln.stepT = 0;
+    ln.shipT = Infinity;
+    ln.targets = ln.targets.slice(0, 1);
+    ln.targets[0].y = -1e6;
+    for (let i = 1; i <= 288; i++) {
+      G.time = i / 144;
+      updateInvasion(ln, 1 / 144);
+    }
+    return Math.abs(ln.beat - 2 / INVASION.least) <= 1;
+  }),
+);
+check(
+  'Pixel Invasion: a formation at the ground costs one life, also when several steps fall into one picture',
+  inGame(() => {
+    startGame('invasion');
+    G.run.lives = 3;
+    const ln = currentLane();
+    G.time = 100;
+    ln.stepT = 0;
+    ln.shipT = Infinity;
+    for (const t of ln.targets) t.y = INVASION.base;
+    updateInvasion(ln, 0.05);
+    const again = G.run.lives === 2 && ln.stepT > G.time;
+    // The last one is not lost twice, and the tone of a step does not mix with the end of the game
+    const played = [],
+      real = AUDIO.play;
+    AUDIO.play = name => played.push(name);
+    G.run.lives = 1;
+    ln.stepT = 0;
+    for (const t of ln.targets) t.y = INVASION.base;
+    updateInvasion(ln, 0.05);
+    const { lives } = G.run;
+    AUDIO.play = real;
+    G.finale = null;
+    return again && lives === 0 && !played.includes('schritt');
+  }),
+);
+check(
+  'Pixel Invasion: a passing ship stays when a new formation comes, one that was hit does not',
+  inGame(() => {
+    const ships = (hit, clear) => {
+      startGame('invasion');
+      G.run.lives = 3;
+      const ln = currentLane(),
+        ship = pixelTarget('pixSchiff', INVASION.shipSize, { x: 0, y: INVASION.shipY, dir: 1 });
+      G.time = 1;
+      ln.stepT = 0;
+      ln.shipT = Infinity;
+      if (hit) ship.goneT = G.time;
+      // Either the last figure is hit, or the formation reaches the ground
+      if (clear) for (const t of ln.targets) t.goneT = G.time;
+      else for (const t of ln.targets) t.y = INVASION.base;
+      ln.targets.push(ship);
+      updateInvasion(ln, 0.01);
+      const figures = ln.targets.filter(t => !isShip(t));
+      return [ln.targets.includes(ship), ship.x > 0, figures.length === formation().length && figures.every(standing)].join();
+    };
+    return (
+      ships(false, true) === 'true,true,true' &&
+      ships(false, false) === 'true,true,true' &&
+      ships(true, true).startsWith('false,') &&
+      ships(true, false).startsWith('false,')
+    );
+  }),
+);
+check(
+  'Pixel Flight: no bird turns before the shortest time after its own start',
+  inGame(() => {
+    startGame('flug');
+    G.run.wave = 10;
+    for (let i = 0; i < 200; i++)
+      if (flock().some(t => t.turnT < t.born + FLIGHT.turn[0] || t.turnT > t.born + FLIGHT.turn[1])) return false;
+    return flock().length > 3;
+  }),
+);
+check(
+  'Pixel Flight: a leaving bird flies the same way at every rate',
+  inGame(() => {
+    const real = Math.random,
+      way = rate => {
+        Math.random = () => 0.4;
+        startGame('flug');
+        const ln = currentLane();
+        ln.targets = flock().slice(0, 1);
+        const [t] = ln.targets;
+        Object.assign(t, { x: 0, y: 0, vx: 0.8, speed: 100, born: -FLIGHT.stay });
+        for (let i = 1; i <= rate * 2; i++) {
+          G.time = 0.01 + i / rate;
+          updateFlight(ln, 1 / rate);
+        }
+        Math.random = real;
+        return { x: t.x, vx: t.vx };
+      },
+      slow = way(30),
+      fast = way(144);
+    return Math.abs(slow.vx - fast.vx) < 1e-6 && Math.abs(slow.x - fast.x) < 2 && Math.abs(fast.vx - 0.8 * FLIGHT.slowing ** 2) < 1e-6;
+  }),
+);
+check(
+  'Pixel Flight: a bird can be hit above the grass, not through it',
+  inGame(() => {
+    startGame('flug');
+    const ln = currentLane();
+    ln.targets = flock().slice(0, 1);
+    const [t] = ln.targets,
+      edge = grassTop(),
+      // Shot in the middle of the bird, d mm above the edge of the grass
+      hit = d => {
+        Object.assign(t, { x: 0, y: edge - d, born: G.time - 1, flip: false });
+        return hitTarget(t, 0, (d - edge) / t.s);
+      };
+    return hit(5) && hit(0) && !hit(-1) && !hit(-5);
+  }),
+);
+check(
+  'Series: a miss ends it, the next hits start at the bottom again',
+  inGame(() => {
+    startGame('bude');
+    const real = AUDIO.play,
+      tones = [],
+      hit = () => targetHit({ aimX: 0, aimY: 0 }, newTarget({ fig: 'stern', s: 5, mm: 1, x: 0, y: 0, rail: 0 }));
+    AUDIO.play = (name, delay, pitch) => name === 'serie' && tones.push(pitch.toFixed(2));
+    hit();
+    hit();
+    hit();
+    targetMissed({ aimX: 0, aimY: 0 });
+    hit();
+    hit();
+    AUDIO.play = real;
+    return tones.join() === '1.12,1.18,1.12';
+  }),
+);
+check(
+  'Glow of the crosshairs: as wide as the lines are drawn, at every scale and also when tilted',
+  inGame(() => {
+    // Widths of the glow in drawn units. A canvas that knows only its scale and rotation
+    const widths = (kind, density, scale, cant, led) => {
+      const found = new Set(),
+        turns = [{ k: density, turn: 0 }],
+        now = () => turns.at(-1),
+        known = {
+          save: () => turns.push({ ...now() }),
+          restore: () => turns.pop(),
+          scale: k => (now().k *= k),
+          rotate: turn => (now().turn += turn),
+          getTransform: () => ({ a: now().k * Math.cos(now().turn), b: now().k * Math.sin(now().turn) }),
+        },
+        c = new Proxy(known, {
+          get: (t, key) => t[key] ?? (() => {}),
+          set: (t, key, value) => {
+            if (key === 'shadowBlur' && value) found.add((value / now().k).toFixed(6));
+            return true;
+          },
+        });
+      drawSight(c, kind, 0, 0, { time: 1, cant, dist: 1, speed: 1, near: 0.5, lock: false, led: { id: led, power: 0.6 } }, scale);
+      return [...found].join();
+    };
+    // One with illumination, one with a glow of its own while that is off, one that always has its own
+    return [
+      ['kreuz', 'rot'],
+      ['jaeger', 'rot'],
+      ['jaeger', 'aus'],
+      ['holo', 'aus'],
+    ].every(([kind, led]) => {
+      const usual = widths(kind, 1, 1, 0, led);
+      return (
+        usual !== '' &&
+        [
+          [2, 1, 0],
+          [0.5, 1, 0],
+          [1, 2.2, 0],
+          [3, 0.9, 30],
+        ].every(way => widths(kind, ...way, led) === usual)
+      );
+    });
+  }),
+);
+check(
+  'Soft edges of the scenes: follow the pixel density, shadows and forest also the size of the window',
+  inGame(() => {
+    const real = { DPR, W, Hh, layer },
+      // Sizes in canvas pixels, in the order they are set
+      sizes = (id, density, zoom) => {
+        [DPR, W, Hh] = [density, 800 * zoom, 600 * zoom];
+        startGame(id);
+        const V = viewParams(),
+          m = V.k / V.d,
+          found = [],
+          scales = [density],
+          known = {
+            save: () => scales.push(scales.at(-1)),
+            restore: () => scales.pop(),
+            scale: k => (scales[scales.length - 1] *= k),
+            getTransform: () => ({ a: scales.at(-1), b: 0 }),
+          },
+          c = new Proxy(ctx, {
+            get: (_, key) => known[key] ?? ctx[key],
+            set: (_, key, value) => {
+              if (/^shadow(Blur|Offset)/.test(key)) found.push(value);
+              if (key === 'filter') found.push(parseFloat(value.slice('blur('.length)));
+              return true;
+            },
+          });
+        layer = () => c;
+        CACHE.sprites.clear();
+        if (id === 'bude') boothFront(m);
+        else if (id === 'stern') drawStand(ctx, m);
+        else SCENES[V.lane.type].paint(c, V);
+        return found;
+      },
+      // Awning, stand, forest with the wooden frame, clouds and meadow. The last two keep their size in page pixels
+      same = Object.entries({ bude: true, stern: true, ringe: true, gelaende: false }).every(([id, grows]) => {
+        const usual = sizes(id, 1, 1);
+        return (
+          usual.some(v => v > 0) &&
+          [
+            [0.5, 1],
+            [2, 1],
+            [1, 2],
+            [2, 1.5],
+          ].every(([density, zoom]) => {
+            const factor = density * (grows ? zoom : 1),
+              now = sizes(id, density, zoom);
+            // The blur is rounded to a tenth of a pixel
+            return now.length === usual.length && now.every((v, i) => Math.abs(v - usual[i] * factor) < 0.2);
+          })
+        );
+      });
+    ({ DPR, W, Hh, layer } = real);
+    CACHE.sprites.clear();
+    return same;
+  }),
+);
+check(
+  'Forest: blurred once as a whole, with a rim outside of the window so that the edges do not fade',
+  inGame(() => {
+    const real = { DPR, layer };
+    return [1, 2].every(density => {
+      DPR = density;
+      startGame('ringe');
+      const notes = [],
+        // Both pictures note into one list, sharp: the one that is blurred afterwards
+        note = (name, canvas) => {
+          const set = { canvas, getTransform: () => ({ a: density, b: 0 }) };
+          return new Proxy(set, {
+            get: (_, key) =>
+              key in set ? set[key] : (...args) => (notes.push({ name, call: key, args, filter: set.filter }), ctx[key](...args)),
+          });
+        };
+      layer = (w, h) => note('sharp', { width: w * density, height: h * density });
+      paintCloseup(note('scene', {}), viewParams());
+      ({ DPR, layer } = real);
+      const soft = notes.filter(n => n.filter && !['save', 'restore'].includes(n.call)),
+        fill = notes.find(n => n.name === 'sharp' && n.call === 'fillRect').args,
+        // Beyond two widths of the blur hardly anything is left of it
+        need = 2 * Hh * SOFT.forest,
+        covers = ([x, y, w, h]) => x <= -need && y <= -need && x + w >= W + need && y + h >= Hh + need;
+      return (
+        soft.filter(n => n.call === 'drawImage').length === 1 &&
+        soft[0].call === 'drawImage' &&
+        covers(soft[0].args.slice(1)) &&
+        covers(fill)
+      );
+    });
+  }),
+);
+check(
+  'Shuffling: every order has the same chance, the list itself stays as it is',
+  inGame(() => {
+    const list = ['a', 'b', 'c', 'd'],
+      seen = {};
+    // Every possible course of the random numbers once: 4 x 3 x 2 choices for the 24 orders
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++)
+        for (let k = 0; k < 2; k++) {
+          const numbers = [i / 4, j / 3, k / 2],
+            order = shuffled(list, () => numbers.shift() + 1e-9).join('');
+          seen[order] = (seen[order] || 0) + 1;
+        }
+    return Object.keys(seen).length === 24 && Object.values(seen).every(n => n === 1) && list.join('') === 'abcd' && !shuffled([]).length;
+  }),
+);
+check(
+  'Knockdown Range: every distance occurs once, in the order of the shuffling',
+  inGame(() => {
+    // The same numbers for the lane and for the order it should have
+    const real = Math.random;
+    Math.random = () => 0.3;
+    const lane = fieldLane(),
+      expected = shuffled(Array.from({ length: FIELD.perRound }, (_, i) => i));
+    Math.random = real;
+    const { minDist, maxDist, perRound } = FIELD,
+      step = (maxDist - minDist) / perRound,
+      places = lane.targets.map(t => Math.round((t.s - minDist) / step - 0.5));
+    return places.join() === expected.join() && places.some((p, i) => p !== i) && new Set(places).size === perRound;
   }),
 );
 
@@ -565,6 +1022,301 @@ check(
   }),
 );
 
+/* ---------- Together with camera-pointer ---------- */
+check(
+  'Radius: camera-pointer takes the smallest one of the game for every screen, and nothing below',
+  inGame(() => {
+    const real = M.screen,
+      takes = (inch, curve) => {
+        try {
+          CameraPointer.createPointer({ canvas: { getContext: () => ({}) }, screen: { inch, curve } });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+    let ok = true;
+    for (let inch = 10; inch <= 100; inch += 0.5) {
+      M.screen = { get: () => inch };
+      ok &&= takes(inch, smallestRadius()) && !takes(inch, smallestRadius() * 0.999);
+    }
+    M.screen = real;
+    return ok;
+  }),
+);
+/* What covers marks or dots moves the place the camera finds
+   Page                    Below the marks and dots       Above them
+   game                    sight                          messages
+   test page, target       trial shots, sight             messages
+   test page, measuring    errors, cross with long arms   dark center of the latency measurement, instructions, messages */
+check(
+  'Marks: nothing of the display covers them',
+  inGame(() => {
+    const real = {
+        circle,
+        drawSight,
+        drawMarks,
+        drawErrors,
+        drawAimCross,
+        drawMeasure,
+        visible: CAM.visible,
+        pointer: CAM.pointer,
+        aim: CAM.aim,
+      },
+      drawn = [];
+    circle = (c, x, y, r) => r === CAM_TEST.hitR && drawn.push('shot');
+    drawSight = () => drawn.push('sight');
+    drawMarks = () => drawn.push('MARKS');
+    drawErrors = () => drawn.push('errors');
+    drawAimCross = () => drawn.push('cross');
+    drawMeasure = () => drawn.push('instructions');
+    CAM.visible = () => true;
+    CAM.pointer = { check() {}, mmPerPixel: 0.3, backgroundGray: null };
+    CAM.aim = { sx: 0, sy: 0, cant: 0, camera: { x: 0, y: 0, z: 800 } };
+    const pictures = [];
+    G.camTest = true;
+    G.testHits = [{ x: 10, y: 10 }];
+    for (G.testPage of ['scheibe', 'mess']) {
+      render();
+      pictures.push(drawn.splice(0).join(' '));
+    }
+    G.camTest = false;
+    G.testHits = [];
+    startGame('bude');
+    render();
+    pictures.push(drawn.splice(0).join(' '));
+    ({ circle, drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure } = real);
+    Object.assign(CAM, { visible: real.visible, pointer: real.pointer, aim: real.aim });
+    return pictures.join() === 'shot sight MARKS,errors cross MARKS instructions,sight MARKS';
+  }),
+);
+check(
+  'Cross while measuring: the arms reach out of the black surroundings of a dot',
+  inGame(() => {
+    // What the library draws around each dot, largest and smallest circle
+    const radii = [],
+      nothing = () => {},
+      canvas = { width: 1600, height: 900 },
+      c = { canvas, arc: (x, y, r) => radii.push(r) };
+    for (const f of ['save', 'restore', 'setTransform', 'fillRect', 'beginPath', 'fill']) c[f] = nothing;
+    canvas.getContext = () => c;
+    const p = CameraPointer.createPointer({ canvas, screen: { inch: 27 } });
+    p.check(true);
+    p.drawMarks();
+    const clear = Math.max(...radii) / Math.min(...radii);
+    return Math.abs(clear - MEASURE.clear) < 1e-9 && MEASURE.cross.size > 1.25 * clear && MEASURE.ringAt > clear;
+  }),
+);
+/* Background of the test pages, and with it the colors of the test pattern
+   Exposure                              Background        Colors
+   fixed, or set by the player           black             light
+   controlled by the camera              gray (library)    dark
+   becomes fixed after the start         changes to black with the next frame */
+check(
+  'Test pages: gray while the camera controls the exposure, readable on both backgrounds',
+  inGame(() => {
+    const real = CAM.pointer,
+      part = v => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
+      rgb = c =>
+        c[0] === '#'
+          ? c
+              .slice(1)
+              .match(/../g)
+              .map(x => parseInt(x, 16))
+          : c.match(/\d+/g).map(Number),
+      light = c => rgb(c).reduce((sum, v, i) => sum + part(v) * [0.2126, 0.7152, 0.0722][i], 0),
+      contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05),
+      canvas = { getContext: () => ({}) },
+      made = exposure => CameraPointer.createPointer({ canvas, screen: { inch: 27 }, camera: { exposure } }),
+      look = pointer => {
+        CAM.pointer = pointer;
+        const back = testBackground(),
+          colors = measureColors();
+        // A trial shot is seen by its color or by its rim
+        const shot = Math.max(contrast(C.lastHole, back), contrast(C.frameInk, back)) >= 4.5 && contrast(C.lastHole, C.frameInk) >= 4.5;
+        return { back, readable: shot && ['text', 'good', 'fair', 'bad', 'cross'].every(k => contrast(colors[k], back) >= 4.5) };
+      },
+      automatic = look(made('auto')),
+      fixed = look(made('fixed')),
+      changing = { background: 'rgb(168, 168, 168)' },
+      before = look(changing);
+    changing.background = null;
+    const after = look(changing);
+    CAM.pointer = real;
+    return (
+      automatic.back !== C.testBg &&
+      fixed.back === C.testBg &&
+      [automatic, fixed, before, after].every(l => l.readable) &&
+      after.back === C.testBg
+    );
+  }),
+);
+check(
+  'Test pages as drawn: gray ground, thicker rings for larger errors that grow outwards, a rim around trial shots',
+  inGame(() => {
+    const real = { pointer: CAM.pointer, visible: CAM.visible },
+      gray = 'rgb(168, 168, 168)',
+      draw = (page, background) => {
+        CAM.pointer = { background, backgroundGray: 168, mmPerPixel: 0.3, check() {}, drawMarks() {} };
+        G.testPage = page;
+        DRAWN.on = true;
+        renderCamTest();
+        DRAWN.on = false;
+        return DRAWN.splice(0);
+      },
+      ground = calls => calls.find(c => c.call === 'fillRect').fillStyle;
+    CAM.visible = () => false;
+    G.camTest = true;
+    G.testHits = [{ x: 7, y: 9 }];
+    resetMeasure();
+    // Amounts in mm: good, fair and bad
+    CHECK.dots = [0.2, 1, 3].map((x, i) => ({ x: 100 * (i + 1), y: 50, e: { x, y: 0 } }));
+    const pattern = draw('mess', gray),
+      rings = CHECK.dots.map(d => pattern.find(c => c.call === 'arc' && c.args[0] === d.x && c.args[1] === d.y)),
+      widths = rings.map(r => r.lineWidth),
+      inside = rings.map(r => r.args[2] - r.lineWidth / 2),
+      target = draw('scheibe', gray),
+      at = target.filter(c => c.call === 'arc' && c.args[0] === W / 2 + 7 && c.args[1] === Hh / 2 + 9),
+      grounds = [pattern, target, draw('mess', null), draw('scheibe', null)].map(ground);
+    resetMeasure();
+    G.camTest = false;
+    G.testHits = [];
+    Object.assign(CAM, real);
+    return (
+      grounds.join('|') === [gray, gray, C.testBg, C.testBg].join('|') &&
+      widths[0] < widths[1] &&
+      widths[1] < widths[2] &&
+      inside.every(r => Math.abs(r - inside[0]) < 1e-9) &&
+      at.length === 2 &&
+      at[0].args[2] > at[1].args[2]
+    );
+  }),
+);
+check(
+  'Test pattern: only the keys that have an effect, no trial shots. The target has them all',
+  inGame(() => {
+    const real = { visible: CAM.visible, aim: CAM.aim };
+    CAM.visible = () => true;
+    CAM.aim = { sx: 5, sy: 6 };
+    Object.assign(G, { camTest: true, testPage: 'mess', testHits: [], testSight: FIRST_SIGHT });
+    const press = () => {
+        trialShot();
+        pressTestKey('KeyV');
+        return [G.testHits.length, G.testSight !== FIRST_SIGHT, testKeys().length].join();
+      },
+      pattern = press();
+    pressTestKey('KeyT');
+    const target = press();
+    pressTestKey('KeyX');
+    const cleared = G.testHits.length === 0;
+    pressTestKey('KeyT');
+    const back = G.testPage === 'mess';
+    G.camTest = false;
+    Object.assign(CAM, real);
+    return pattern === '0,false,3' && target === '1,true,8' && cleared && back;
+  }),
+);
+check(
+  'Errors: the amount is on the side of the dot towards the middle',
+  inGame(() => {
+    const up = amountY(Hh * 0.8, 40),
+      down = amountY(Hh * 0.2, 40);
+    return up < Hh * 0.8 - 40 && down > Hh * 0.2 + 40;
+  }),
+);
+check(
+  'Settings: moving the slider of the diagonal moves the one of the radius',
+  inGame(() => {
+    const real = { document, M: { ...M } },
+      sliders = [];
+    // As much of an element as the settings need. A slider keeps its value between its ends, as in the browser
+    class Element {
+      constructor(tag) {
+        Object.assign(this, { tag, on: {}, style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+        if (tag === 'input') sliders.push(this);
+      }
+      append() {}
+      setAttribute() {}
+      removeAttribute() {}
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+      get value() {
+        return String(Math.min(this.max, Math.max(this.min, this.given)));
+      }
+      set value(v) {
+        this.given = Number(v);
+      }
+      getContext() {
+        return cv.getContext('2d');
+      }
+    }
+    document = {
+      createElement: tag => new Element(tag),
+      getElementById: () => new Element('div'),
+      querySelectorAll: () => [],
+    };
+    store('setup_radius', 1000);
+    buildSettings();
+    const diagonal = sliders.find(e => e.min === 10 && e.max === 100),
+      move = inch => {
+        diagonal.value = inch;
+        diagonal.on.input();
+        return M.radius.get();
+      },
+      found = [move(27), move(75), move(27)].join();
+    document = real.document;
+    for (const k of Object.keys(M)) delete M[k];
+    Object.assign(M, real.M);
+    for (const k of ['setup_radius', 'setup_screen', 'setup_k1']) store(k, '');
+    return found === '1000,1060,1000';
+  }),
+);
+check(
+  'Radius: the slider follows the diagonal, the radius that was entered comes back',
+  inGame(() => {
+    const real = { screen: M.screen, radius: M.radius },
+      kept = store('setup_radius');
+    let inch = 27,
+      min = 0,
+      shown = 0;
+    M.screen = { get: () => inch };
+    M.radius = { setMin: v => (min = v), set: v => (shown = v) };
+    const at = (d, entered) => {
+      inch = d;
+      store('setup_radius', entered);
+      fitRadius();
+      return [min, shown].join();
+    };
+    const found = [at(27, 1000), at(75, 1000), at(27, 1000), at(27, 700), at(75, 1500.5)].join(' ');
+    Object.assign(M, real);
+    store('setup_radius', kept ?? '');
+    return found === '800,1000 1060,1060 800,1000 800,700 1060,1500.5';
+  }),
+);
+check(
+  'Length of a pixel without the camera: from the screen, in fullscreen from the page',
+  inGame(() => {
+    const real = { screen: M.screen, matchMedia, document, innerWidth, innerHeight, pointer: CAM.pointer },
+      near = (a, b) => Math.abs(a - b) < 1e-9;
+    let full = false;
+    M.screen = { get: () => 27 };
+    CAM.pointer = null;
+    document = { fullscreenElement: null };
+    matchMedia = () => ({ matches: full });
+    // The page at a zoom of 150 percent
+    innerWidth = 1280;
+    innerHeight = 720;
+    const windowed = mmPerPixel();
+    full = true;
+    const whole = mmPerPixel();
+    ({ matchMedia, document, innerWidth, innerHeight } = real);
+    M.screen = real.screen;
+    CAM.pointer = real.pointer;
+    return near(windowed, (27 * 25.4) / Math.hypot(1920, 1080)) && near(whole, (27 * 25.4) / Math.hypot(1280, 720));
+  }),
+);
+
 /* ---------- Sights with two parts, after the table of sightPlanes in js/render/sights.js ---------- */
 check(
   'Two-part sights: aligned, moved, turned, held beside the eye',
@@ -659,12 +1411,12 @@ check(
   'Brightening: off by default, turned on only with automatic exposure',
   inGame(() => {
     const { pointer } = CAM,
-      target = (choice, background) => {
+      target = (choice, backgroundGray) => {
         M.brighten = choice && { get: () => choice };
-        CAM.pointer = { background };
+        CAM.pointer = { backgroundGray };
         return liftTarget();
       },
-      gray = 'rgb(168, 168, 168)',
+      gray = 168,
       found = [target(undefined, gray), target('aus', gray), target('ein', null), target('ein', gray)];
     delete M.brighten;
     CAM.pointer = pointer;
@@ -757,6 +1509,302 @@ check(
   }),
 );
 check(
+  'Lens calibration: the guide leads through its steps, after the table in js/camera/measure.js',
+  inGame(() => {
+    const real = {
+        document,
+        pointer: CAM.pointer,
+        M: { ...M },
+        visible: CAM.visible,
+        screen: CAM.screen,
+        showMenu,
+        withCamera,
+        screenDraft,
+        curve: setScreenCurve,
+      },
+      calls = [],
+      stage = [];
+    class Node {
+      constructor(tag, text = '') {
+        Object.assign(this, { tag, textContent: text, children: [], style: {}, on: {} });
+        this.classList = { toggle: (name, on) => (this[name] = on) };
+      }
+      setAttribute() {}
+      append(...e) {
+        this.children.push(...e);
+      }
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+      remove() {
+        stage.length = 0;
+      }
+      contains() {
+        return false;
+      }
+      focus() {
+        calls.push('focus ' + this.textContent);
+      }
+    }
+    document = { createElement: tag => new Node(tag), getElementById: () => ({ append: e => stage.push(e) }) };
+    showMenu = () => calls.push('menu');
+    setScreenCurve = () => {};
+    let inch = 27;
+    M.screen = { get: () => inch };
+    M.form = { get: () => 'flach' };
+    let drafted = 27;
+    screenDraft = () => ({ take: () => (inch = drafted) });
+    withCamera = action => {
+      calls.push('camera');
+      CAM.pointer = pointer;
+      CAM.screen = screenValues();
+      action();
+    };
+    M.hfov = { set: v => calls.push('fov ' + v) };
+    CAM.visible = () => true;
+    const pointer = { stop() {}, calibrate: () => calls.push('calibrate'), cancelCalibration: () => calls.push('cancel') };
+    CAM.pointer = pointer;
+    CAM.screen = screenValues();
+    G.camTest = true;
+    G.testPage = 'mess';
+    const all = (e, tag) => e.children.flatMap(c => [...(c.tag === tag ? [c] : []), ...all(c, tag)]),
+      buttons = () => stage.flatMap(e => all(e, 'button')),
+      press = label =>
+        buttons()
+          .find(b => b.textContent === T(label))
+          .on.click(),
+      step = () => CHECK.lens && CHECK.lens.step + ' ' + buttons().map(b => b.textContent),
+      expect = (name, labels) => name + ' ' + labels.map(l => T(l)),
+      done = () => stage.flatMap(e => all(e, 'span')).filter(e => e.textContent.startsWith(GRADE_SIGN.good)).length,
+      progress = missing => takeLens({ result: null, frames: 3, needed: 12, missing }),
+      ok = [];
+    openLens();
+    ok.push(step() === expect('ready', ['Starten', 'Abbrechen']), !calls.includes('calibrate'));
+    // Nothing is measured yet, so a result changes nothing
+    takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
+    ok.push(CHECK.lens.step === 'ready');
+    press('Starten');
+    ok.push(step() === expect('run', ['Abbrechen']), calls.at(-1) === 'calibrate', done() === 0);
+    progress(['right', 'above', 'below']);
+    ok.push(done() === 1);
+    progress(['above', 'below']);
+    ok.push(done() === 2);
+    // The camera loses the marks for a moment, or stands on another side: the directions stay as they are
+    const looks = () =>
+        stage
+          .flatMap(e => all(e, 'span'))
+          .map(e => [e.textContent, ...Object.keys(e).filter(k => e[k] === true)].join())
+          .join('|'),
+      before = looks();
+    for (const side of ['left', null, 'right', null]) {
+      takeLens({ result: null, frames: 3, needed: 12, missing: ['above', 'below'], side });
+      ok.push(looks() === before);
+    }
+    progress([]);
+    ok.push(done() === 4);
+    takeLens({ result: 'flat' });
+    ok.push(step() === expect('failed', ['Wiederholen', 'Abbrechen']));
+    press('Wiederholen');
+    takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
+    ok.push(step() === expect('ok', ['Fertig', 'Wiederholen']), calls.includes('fov 60'));
+    // Escape closes the guide first, then the setup
+    pressTestKey('Escape');
+    ok.push(CHECK.lens === null, stage.length === 0, !calls.includes('menu'));
+    pressTestKey('Escape');
+    ok.push(calls.at(-1) === 'menu');
+    // The target and the latency measurement close it as well
+    for (const leave of [() => showTestPage('scheibe'), startDelay]) {
+      openLens();
+      press('Starten');
+      leave();
+      ok.push(CHECK.lens === null, stage.length === 0, calls.at(-1) === 'cancel');
+    }
+    // The camera starts again only when the values of the screen have changed
+    ok.push(!calls.includes('camera'));
+    openLens();
+    drafted = 32;
+    press('Starten');
+    ok.push(
+      calls.filter(c => c === 'camera').length === 1,
+      calls.at(-1) === 'calibrate',
+      CHECK.lens.step === 'run',
+      CAM.screen.inch === 32,
+    );
+    closeLens();
+    openLens();
+    // Cancel drops what was set in the guide
+    drafted = 40;
+    press('Abbrechen');
+    ok.push(calls.filter(c => c === 'camera').length === 1, CHECK.lens === null, inch === 32);
+    // Values that do not fit the measurement lead back to where they are set
+    openLens();
+    drafted = 32;
+    press('Starten');
+    takeLens({ result: 'poor' });
+    ok.push(step() === expect('failed', ['Bildschirm prüfen', 'Abbrechen']));
+    press('Bildschirm prüfen');
+    ok.push(CHECK.lens.step === 'ready');
+    closeLens();
+    ({ document, showMenu, withCamera, screenDraft } = real);
+    CAM.screen = real.screen;
+    setScreenCurve = real.curve;
+    CAM.pointer = real.pointer;
+    CAM.visible = real.visible;
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    resetMeasure();
+    G.camTest = false;
+    return ok.every(Boolean);
+  }),
+);
+check(
+  'Screen values before the calibration: a draft until Start, unchanged ones keep the measured distortion',
+  inGame(() => {
+    const real = { M: { ...M }, screenFields },
+      keys = ['screen', 'form', 'radius', 'k1'].map(k => 'setup_' + k),
+      before = keys.map(k => store(k)),
+      control = v => ({ get: () => v, set: x => (v = x), show() {}, setMin() {} }),
+      fields = () => ({ screen: control(27), form: control('flach'), radius: control(SETUP.radius) }),
+      ok = [];
+    let memory, draft;
+    screenFields = (_, m) => {
+      memory = m;
+      return (draft = fields());
+    };
+    const change = v => {
+      draft.screen.set(v);
+      memory('setup_screen', v);
+      memory('setup_k1', 0);
+    };
+    Object.assign(M, fields());
+    store('setup_k1', -0.1);
+    store('setup_screen', 27);
+    // Moved and left, moved there and back, changed
+    screenDraft();
+    change(32);
+    ok.push(store('setup_k1') === '-0.1', store('setup_screen') === '27', M.screen.get() === 27);
+    const back = screenDraft();
+    change(32);
+    change(27);
+    back.take();
+    ok.push(store('setup_k1') === '-0.1');
+    const other = screenDraft();
+    change(32);
+    other.take();
+    ok.push(store('setup_k1') === '0', store('setup_screen') === '32', M.screen.get() === 32);
+    ({ screenFields } = real);
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    keys.forEach((k, i) => store(k, before[i] ?? ''));
+    return ok.every(Boolean);
+  }),
+);
+/* The camera starts again with other values of the screen, after the table of withScreen in js/camera/camera.js.
+   Its start takes a while here, and the player does something meanwhile */
+const restartCases = () =>
+  inGame(async () => {
+    const real = {
+        document,
+        M: { ...M },
+        start: CAM.start,
+        pointer: CAM.pointer,
+        screen: CAM.screen,
+        showMenu,
+        beginRun,
+        showLens,
+        startCamTest,
+        waitForCamera,
+        offerTrial,
+      },
+      seen = [],
+      value = v => ({ get: () => v }),
+      pointer = { stop() {}, check() {}, calibrate: () => seen.push('calibrate'), cancelCalibration() {} },
+      settle = async () => {
+        for (let i = 0; i < 8; i++) await null;
+      };
+    let inch = 27,
+      finish,
+      plugged;
+    document = { getElementById: () => ({}), createElement: () => ({}) };
+    offerTrial = () => {};
+    Object.assign(M, { screen: { get: () => inch }, form: value('flach'), radius: value(1500) });
+    CAM.start = () => {
+      CAM.screen = screenValues();
+      CAM.pointer = pointer;
+      seen.push('start');
+      return new Promise((yes, no) => (finish = { yes: () => yes(true), no }));
+    };
+    showMenu = () => {
+      closeLens();
+      seen.push('menu');
+    };
+    beginRun = () => seen.push('game');
+    showLens = step => seen.push(step);
+    startCamTest = first => seen.push('setup ' + first);
+    waitForCamera = action => (plugged = action);
+    // Before each case the camera runs with the values. The first step changes them
+    const play = async (...steps) => {
+      seen.length = 0;
+      CAM.pointer = pointer;
+      CAM.starting = null;
+      CAM.screen = screenValues();
+      G.camTest = true;
+      G.testPage = 'mess';
+      G.setupFirst = false;
+      CHECK.flash = null;
+      inch++;
+      for (const step of steps) {
+        step();
+        await settle();
+      }
+      return seen.join();
+    };
+    const yes = () => finish.yes(),
+      first = () => {
+        G.setupFirst = true;
+        finishSetup();
+      },
+      ok = [
+        (await play(runLens, yes)) === 'start,run,calibrate',
+        (await play(runLens, closeLens, yes)) === 'start',
+        (await play(runLens, runLens, yes)) === 'start,run,calibrate',
+        // The latency measurement waits for the camera and takes the place of the calibration
+        (await play(runLens, startDelay)) === 'start' && CHECK.flash === null,
+        (await play(runLens, startDelay, yes)) === 'start' && CHECK.flash !== null,
+        // A double click starts one game and does not lead to the menu
+        (await play(first, finishSetup, yes)) === 'start,game',
+        // Changed once more meanwhile: the camera starts again before the action
+        (await play(runLens, () => inch++, yes, yes)) === 'start,start,run,calibrate',
+        (await play(runLens, () => finish.no({ name: 'NotFoundError' }))) === 'start,menu',
+      ];
+    // Plugged in again: the setup opens, the camera does not run unseen
+    seen.length = 0;
+    plugged();
+    yes();
+    await settle();
+    ok.push(seen.join() === 'start,setup false');
+    ({ document, showMenu, beginRun, showLens, startCamTest, waitForCamera, offerTrial } = real);
+    Object.assign(CAM, { start: real.start, pointer: real.pointer, screen: real.screen, starting: null });
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    resetMeasure();
+    G.camTest = G.setupFirst = false;
+    return ok.every(Boolean);
+  });
+check(
+  'Setup: every hint has its room, so that nothing jumps when one appears',
+  inGame(() => {
+    const real = { state: CAM.state, visible: CAM.visible };
+    CAM.visible = () => false;
+    const hints = Object.keys(MARK_STATES).flatMap(state => {
+      CAM.state = state;
+      return setupChecks().map(c => c[3]);
+    });
+    Object.assign(CAM, real);
+    return hints.length > 0 && hints.every(text => SETUP_HELP.includes(text));
+  }),
+);
+check(
   'Camera: a lasting low frame rate is reported once during the game',
   inGame(() => {
     startGame('bude');
@@ -778,9 +1826,9 @@ check(
 check(
   'The first start leads through the setup, later ones straight into the game',
   inGame(() => {
-    const real = { beginRun, startCamTest, withCamera },
+    const real = { beginRun, startCamTest, withCamera, withScreen },
       seen = [];
-    withCamera = action => action();
+    withCamera = withScreen = action => action();
     beginRun = () => seen.push('game');
     startCamTest = first => {
       seen.push(first ? 'setup' : 'camera');
@@ -797,10 +1845,10 @@ check(
     // A result of the lens that arrives in the game changes nothing
     CHECK.lens = null;
     takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
-    ({ beginRun, startCamTest, withCamera } = real);
+    ({ beginRun, startCamTest, withCamera, withScreen } = real);
     return (
       seen.join() === 'setup,game,game' &&
-      calls.join() === 'check false,cancel' &&
+      calls.join() === 'cancel,check false' &&
       CHECK.lens === null &&
       store(SETUP_DONE) === '1' &&
       !G.camTest
@@ -1150,8 +2198,50 @@ const SUPPORT_CASES = [
   ['device list not readable', { listFails: true }, () => null],
   ['too old and without a camera: too old counts', { roundRect: false, cameras: 0 }, () => SUPPORT.old],
 ];
+/* After the table of toggleFullscreen in js/ui/menu.js. The message of the camera stays in every case */
+const refuse = () => Promise.reject(new TypeError('refused')),
+  allow = () => Promise.resolve();
+const FULLSCREEN_CASES = [
+  ['entering allowed', { request: allow }, false],
+  ['entering refused', { request: refuse }, true],
+  ['not known to the browser', {}, true],
+  ['left', { inside: true, exit: allow }, false],
+  ['leaving refused', { inside: true, exit: refuse }, false],
+];
+const fullscreenNote = given =>
+  inGame(() => {
+    const real = { document, note: M.fullscreenNote },
+      camera = { textContent: 'no camera' };
+    return ({ inside = false, request, exit }) => {
+      M.fullscreenNote = { textContent: 'earlier' };
+      document = {
+        fullscreenElement: inside ? {} : null,
+        exitFullscreen: exit,
+        documentElement: { requestFullscreen: request },
+        getElementById: () => camera,
+      };
+      return toggleFullscreen().then(() => {
+        const said = M.fullscreenNote.textContent;
+        clearFullscreenNote();
+        const found = {
+          refused: said === T(FULLSCREEN_REFUSED),
+          empty: said === '',
+          cleared: M.fullscreenNote.textContent === '',
+          camera: camera.textContent,
+        };
+        document = real.document;
+        M.fullscreenNote = real.note;
+        return found;
+      });
+    };
+  })(given);
 (async () => {
   const lost = await lostCases;
+  check('New screen values: while the camera starts only the newest action waits, closing the guide drops it', await restartCases());
+  for (const [name, given, refused] of FULLSCREEN_CASES) {
+    const found = await fullscreenNote(given);
+    check('Fullscreen: ' + name, (refused ? found.refused : found.empty) && found.cleared && found.camera === 'no camera');
+  }
   for (const [key, name] of Object.entries(LOST_CASES)) check('Camera lost: ' + name, lost[key] === true);
   for (const [name, given, expected] of SUPPORT_CASES) {
     const found = await vm.runInContext('offerSetup(' + JSON.stringify(given) + ')', page);

@@ -27,7 +27,7 @@ All texts are in [`js/config/i18n.js`](js/config/i18n.js). The German text is th
 'Kamera einrichten': 'Set up camera',
 ```
 
-To improve an English text, change the value. If you change a German text, change it where it is used as well. `node tests/i18n.test.js` finds texts without a translation and entries nobody uses.
+To improve an English text, change the value. If you change a German text, change it where it is used as well. `node --run test` finds texts without a translation and entries nobody uses.
 
 The game knows two languages so far. If you would like to add another one, open an issue first, because that needs a small change to the code.
 
@@ -49,16 +49,14 @@ kreuz: {
 
 ## Submitting a change
 
-1. Fork the repository and create a branch.
+1. Fork the repository, untick "Copy the `main` branch only", and create a branch from `dev`.
 2. Open `index.html` in the browser. There is no build step.
-3. Run the tests, they need only Node.js:
+3. Run lint, formatting and tests as described in the [README](README.md#development):
    ```bash
-   node tests/game.test.js
-   node tests/i18n.test.js
-   node tests/ui.test.js
+   node --run check
    ```
-4. Format the code as described in the [README](README.md#development).
-5. Open a pull request against the **`main`** branch and describe what you changed and why.
+4. If it reports the formatting, run `node --run format`.
+5. Open a pull request against the **`dev`** branch and describe what you changed and why. GitHub suggests `main`, so change the base branch. `main` only receives the tested state of `dev`.
 
 Please keep to these rules, the tests check most of them:
 

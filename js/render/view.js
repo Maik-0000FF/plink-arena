@@ -24,10 +24,10 @@ function render() {
   drawEffects();
   if (G.look === 'retro' && G.run.disc.painted !== 'retro') pixelate();
   brighten();
-  // Behind the pause page the camera cannot see the marks
+  // Behind the pause page the camera cannot see the marks, and there is nothing to aim at
   if (G.paused) return;
-  drawMarks();
   if (CAM.visible()) drawSight(ctx, G.s.sight, V.cx + CAM.aim.sx, V.cy + CAM.aim.sy, sightInfo(V));
+  drawMarks();
   if (G.finale) drawFinale();
   else if (G.countdown !== null || G.time - G.goT < START.goTime) {
     drawCountdown();
@@ -47,9 +47,8 @@ function liftFor(mean, target) {
 }
 // Mean brightness wanted for the camera, null when the picture stays as it is
 function liftTarget() {
-  const on = M.brighten && M.brighten.get() === 'ein',
-    color = on && CAM.pointer && CAM.pointer.background; // gray value "rgb(v, v, v)" or null
-  return color ? Number(color.match(/\d+/)[0]) : null;
+  const on = M.brighten && M.brighten.get() === 'ein';
+  return on && CAM.pointer ? CAM.pointer.backgroundGray : null;
 }
 const LIFTED = { alpha: 0, goal: 0, at: -Infinity, small: null };
 function brighten() {
@@ -192,7 +191,7 @@ function drawFigureTargets(V) {
       wPlate = 46 * u;
     ctx.fillStyle = S.shadow;
     ctx.beginPath();
-    ctx.ellipse(x + 8 * u, base + 9 * u, 52 * u, 6 * u, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 8 * u, base + 9 * u, 52 * u, 6 * u, 0, 0, TAU);
     ctx.fill();
     // Base plate, hinge with bolt and pull cord for raising
     if (V.lane.type === 'figure') {
@@ -227,7 +226,7 @@ function splash(c, x, y, k) {
 function burst(x, y, color, text) {
   if (color)
     for (let i = 0; i < FX.shards; i++) {
-      const a = Math.random() * Math.PI * 2,
+      const a = Math.random() * TAU,
         v = FX.shardSpeed * rand(0.3, 1);
       G.fx.push({
         kind: 'shard',

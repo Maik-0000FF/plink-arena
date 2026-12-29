@@ -1,0 +1,29 @@
+{
+  "name": "plink-arena",
+  "private": true,
+  "description": "Tools for the development only. The game itself needs no packages and no build. Its version is GAME_VERSION in js/config/constants.js.",
+  "license": "GPL-3.0-or-later",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node tests/game.test.js && node tests/i18n.test.js && node tests/ui.test.js",
+    "lint": "eslint --max-warnings 0 .",
+    "prettier": "prettier \"**/*.{js,mjs,css}\"",
+    "format": "node --run prettier -- --write",
+    "format:check": "node --run prettier -- --check",
+    "check": "node --run lint && node --run format:check && node --run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22.18.0",
+      "onFail": "error"
+    }
+  },
+  "packageManager": "pnpm@11.29.1+sha512.c13adfdbf6ba9addb9714ca4dc9538819d49c16ed3f142ff1d509c259df825378f6884aa6c673b0c67ded5d08e7ca5e052393a4d638f72ef3981472989836c73"
+}

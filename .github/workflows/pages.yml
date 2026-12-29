@@ -30,12 +30,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Game logic
-        run: node tests/game.test.js
-      - name: Translation
-        run: node tests/i18n.test.js
-      - name: Interface, no storing and no sending
-        run: node tests/ui.test.js
+      - run: node --run test
       # There is no build, only what the game needs goes online
       - name: Collect the files of the game
         run: |

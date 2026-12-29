@@ -5,7 +5,7 @@
 /* ======================================================================
    Drawing: figures
    ====================================================================== */
-const cv = document.getElementById('view'),
+const cv = byId('view'),
   ctx = cv.getContext('2d');
 const C = THEME.canvas,
   S = THEME.scene;
@@ -45,6 +45,35 @@ function layer(w, h) {
   c.scale(DPR, DPR);
   return c;
 }
+// Canvas pixels per drawn unit. A canvas does not scale shadows and blur itself, so their sizes are multiplied by this
+function canvasScale(c) {
+  const { a, b } = c.getTransform();
+  return Math.hypot(a, b);
+}
+// Soft shadow, one of SOFT. size: what its measures refer to, in drawn units
+function softShadow(c, { blur, x = 0, y = 0 }, size = 1) {
+  const k = canvasScale(c) * size;
+  c.shadowColor = S.shadowDeep;
+  c.shadowBlur = blur * k;
+  c.shadowOffsetX = x * k;
+  c.shadowOffsetY = y * k;
+}
+// Blur everything that is drawn from now on, width in drawn units
+function blurred(c, width) {
+  c.filter = 'blur(' + (width * canvasScale(c)).toFixed(1) + 'px)';
+}
+/* Paint a picture that fills the window sharp first and blur it once as a whole, much faster than blurring each shape.
+   paint(q, rim) has to fill the window and a rim around it */
+function paintBlurred(c, width, paint) {
+  const rim = SOFT.rim * width,
+    q = layer(W + 2 * rim, Hh + 2 * rim);
+  q.translate(rim, rim);
+  paint(q, rim);
+  c.save();
+  blurred(c, width);
+  c.drawImage(q.canvas, -rim, -rim, q.canvas.width / DPR, q.canvas.height / DPR);
+  c.restore();
+}
 function seeded(n) {
   return () => {
     n = (n + 0x6d2b79f5) | 0;
@@ -63,7 +92,7 @@ function shade(hex, f) {
 function circle(c, x, y, r, fill) {
   c.fillStyle = fill;
   c.beginPath();
-  c.arc(x, y, r, 0, Math.PI * 2);
+  c.arc(x, y, r, 0, TAU);
   c.fill();
 }
 function linear(c, x0, y0, x1, y1, stops) {
@@ -76,7 +105,7 @@ function partPath(part) {
   const p = new Path2D();
   if (part.e) {
     const [x, y, rx, ry, rot = 0] = part.e;
-    p.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    p.ellipse(x, y, rx, ry, rot, 0, TAU);
     return p;
   }
   const q = part.p,
@@ -231,7 +260,7 @@ function paintComic(c, { f, K, b, color, sheet, at }) {
     for (const [x, y] of f.eyes) circle(c, x - 5, y + 10, K.cheek, S.cheek);
     c.fillStyle = S.gloss;
     c.beginPath();
-    c.ellipse(-10, -10, 7, 3.4, -0.6, 0, Math.PI * 2);
+    c.ellipse(-10, -10, 7, 3.4, -0.6, 0, TAU);
     c.fill();
   });
   for (const [x, y] of f.eyes) {

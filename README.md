@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <p align="center"><img height="128" src="assets/icon.svg" alt="Plink Arena"></p>
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![CI](https://github.com/Maik-0000FF/plink-arena/actions/workflows/ci.yml/badge.svg)](https://github.com/Maik-0000FF/plink-arena/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Maik-0000FF/plink-arena)](https://github.com/Maik-0000FF/plink-arena/releases/latest)
 ![Runs in the browser](https://img.shields.io/badge/runs%20in-the%20browser-4ade80)
 ![No build step](https://img.shields.io/badge/build%20step-none-555)
 ![Languages: English, German](https://img.shields.io/badge/languages-English%20%7C%20German-0b7285)
@@ -179,19 +181,19 @@ This is a game for a camera controller. Never use a real weapon, an airgun or an
 
 ## Development
 
-There is no build step. Three checks run without a browser and need only Node.js:
+There is no build step, and the game itself needs no packages. The tests run without a browser and need only [Node.js](https://nodejs.org) 22.18 or later:
 
 ```
-node tests/game.test.js
-node tests/i18n.test.js
-node tests/ui.test.js
+node --run test
 ```
 
-Scripts and stylesheets are formatted with Prettier, using the settings in `.prettierrc`:
+Lint and formatting need two tools. With [pnpm](https://pnpm.io), `pnpm install` gets them once, then one command checks everything, as the CI does:
 
 ```
-prettier --write "js/**/*.js" "!js/vendor/**" "css/*.css" "tests/*.js"
+node --run check
 ```
+
+`node --run format` formats scripts and stylesheets with the settings in `.prettierrc`.
 
 | Path | Purpose |
 |---|---|

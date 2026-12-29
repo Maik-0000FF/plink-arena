@@ -6,7 +6,7 @@
    Sidebar (readouts)
    ====================================================================== */
 const HUD = {};
-const panel = document.getElementById('panel');
+const panel = byId('panel');
 function hudRow(parent, key, label) {
   const r = el('div', 'p-row'),
     v = el('span', 'v', '-');
@@ -20,10 +20,15 @@ function hudSection(title) {
   panel.append(s);
   return s;
 }
-function keyList(list) {
+// Returns the element, fillKeys changes what it lists
+function keyList(list, parent = hudSection('Steuerung')) {
   const keys = el('div', 'keys');
-  for (const [k, t] of list) keys.append(el('b', '', T(k)), el('span', '', T(t)));
-  hudSection('Steuerung').append(keys);
+  fillKeys(keys, list);
+  parent.append(keys);
+  return keys;
+}
+function fillKeys(keys, list) {
+  keys.replaceChildren(...list.flatMap(([k, t]) => [el('b', '', T(k)), el('span', '', T(t))]));
 }
 // Score row with the picture of the figure
 function pointRow(parent, id, K) {
@@ -131,7 +136,7 @@ function livesText() {
 let hudAcc = 0;
 function updateHud(dt) {
   hudAcc += dt;
-  if (hudAcc < 0.1) return;
+  if (hudAcc < HUD_EVERY) return;
   hudAcc = 0;
   const s = G.s,
     r = G.run;

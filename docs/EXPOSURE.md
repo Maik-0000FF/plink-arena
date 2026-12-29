@@ -61,11 +61,28 @@ Half the time allows twice the speed, and being closer helps too. Take the numbe
 
 The time is given in steps of 0.1 ms, so 80 means 8 ms. In `auto_exposure`, 1 is the manual mode. If the names differ on your system, use those from step 2.
 
-**Windows:** in the software of the camera maker or in the driver settings of the camera. Many drivers count in powers of two: -7 means 1/128 s, which is about 8 ms, -6 about 16 ms and -8 about 4 ms.
+**Windows:** in the software of the camera maker or in the driver settings of the camera. Many drivers count in powers of two: -7 means 1/128 s, which is about 8 ms, -6 about 16 ms and -8 about 4 ms. This has not been tried with the game.
 
 **macOS:** with the software of the camera maker, if it offers the exposure time. This has not been tried with the game.
 
 Afterwards choose **Camera exposure: Fixed** under **Settings**. The camera may forget the values when it is unplugged or the computer restarts. If the crosshair suddenly gets worse, check them first.
+
+## Autofocus
+
+A camera with autofocus looks for the sharpest picture again when it is moved. Until it has found it, the marks are blurred and the crosshair disappears. You see it in the small camera picture of **Set up camera**: it is sharp while you hold still and gets blurred when you move. Turn the autofocus off and set the focus once for your distance. The game does not change the focus itself.
+
+**Linux:** first the autofocus, then the focus, as two commands. Most cameras refuse the second one while the autofocus is on.
+
+1. `v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=0`
+2. `v4l2-ctl -d /dev/video0 -c focus_absolute=20`
+
+On older systems the first one is called `focus_auto`. `v4l2-ctl -d /dev/video0 --list-ctrls` shows the names, the range and the steps of your camera. With many cameras a small value means far away. Open **Set up camera**, hold the camera at your usual distance and try values until the marks in the small picture are sharp.
+
+**Windows:** in the software of the camera maker, or in the properties of the camera on the tab **Camera Control**: clear **Auto** next to **Focus** and move the slider until the marks are sharp. The exposure is on the same tab. This has not been tried with the game.
+
+**macOS:** with the software of the camera maker, if it offers the focus. This has not been tried with the game.
+
+Use **Calibrate lens** again afterwards: with many cameras the angle of view changes a little with the focus.
 
 ## Back to normal
 
@@ -73,6 +90,7 @@ A camera with a fixed short time is too dark for a video call.
 
 - **Set by the game** (Chromium based browsers): the game gives the camera its own setting back when it turns it off, that is in the menu and after a round. Return to the menu before you close the page: a closed page cannot do it any more, and the camera stays too dark. If that has happened, open **Set up camera** once and go back to the menu, or unplug the camera.
 - **Set by yourself:** unplug the camera and plug it in again, that is enough for most. On Linux you can also turn the automatic mode back on: `v4l2-ctl -d /dev/video0 -c auto_exposure=3`. In the software of the camera maker choose automatic exposure.
+- **Autofocus:** on Linux `v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=1`, otherwise tick **Auto** again.
 
 Afterwards set **Camera exposure** to **Automatic** in the game, or set the fixed time again before you play.
 
@@ -82,7 +100,7 @@ Afterwards set **Camera exposure** to **Automatic** in the game, or set the fixe
 
 Do this in the light you usually play in, and keep your distance the same for all steps.
 
-1. Set the time to 8 ms and open **Set up camera**.
+1. Set the time to 8 ms, choose **Fixed** under **Settings**, **Camera exposure**, and open **Set up camera**. The page is black then, like the dark games. On **Automatic** it is gray, and the values would look better than they are in a game.
 2. **Are the marks detected?** If the page says the image is too dark, raise the **gain** of the camera first, not the time. If it says too bright, lower the gain.
 3. **Is the frame rate right?** The row **Frames per second** should stay at the usual value of your camera, mostly 30. If it drops, turn off the setting that lets the camera lower its frame rate. On Linux it is often called `exposure_dynamic_framerate`.
 4. **Is the crosshair calm?** Put the camera down so that it looks at the screen, and note the spread at rest in the sidebar. A high gain makes the picture noisy, and the spread grows.

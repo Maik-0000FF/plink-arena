@@ -19,7 +19,10 @@ function markHelp() {
   return MARK_HELP[CAM.state] || MARK_HELP.none;
 }
 const SLOW_HELP = 'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder';
-const AIM_HELP = 'Trage unter Einstellungen die Bildschirmdiagonale ein und nutze „Linse einmessen“';
+const AIM_HELP = 'Nutze „Linse einmessen“ und stelle dort die Bildschirmdiagonale ein';
+const ALL_GOOD = 'Alles bereit';
+// All hints the setup can show
+const SETUP_HELP = [...Object.values(MARK_HELP), SLOW_HELP, AIM_HELP, ALL_GOOD];
 const CAM_ERRORS = {
   NotAllowedError: 'Der Zugriff auf die Kamera wurde blockiert. Erlaube ihn in den Browser-Berechtigungen und versuche es erneut.',
   NotFoundError: 'Es wurde keine Kamera gefunden. Prüfe, ob sie angeschlossen ist.',
@@ -105,9 +108,15 @@ function waitForCamera(action) {
 function stopWaiting() {
   cameraWait = null;
 }
-// A curved screen cannot have a smaller radius than half its diagonal, in mm
-function smallestRadius() {
-  return (M.screen.get() * SETUP.inch) / 2;
+// Smallest radius of a curved screen in mm: half its diagonal is at most the share SETUP.bend of it.
+// camera-pointer refuses anything below, but does not tell its limit. A test compares both
+function smallestRadius(inch = M.screen.get()) {
+  return (inch * SETUP.inch) / 2 / SETUP.bend;
+}
+// Size and curve of the screen as the library wants them. curve: null to estimate it, 0 for flat, otherwise the radius in mm
+function screenValues() {
+  const form = M.form.get();
+  return { inch: M.screen.get(), curve: form === 'auto' ? null : form === 'flach' ? 0 : Math.max(M.radius.get(), smallestRadius()) };
 }
 // Distortion of the lens from the last calibration, 0 when it is missing or not possible
 function storedDistortion() {
@@ -117,6 +126,7 @@ function storedDistortion() {
 const CAM = {
   pointer: null, // exists only while the camera is on
   center: null, // center set with C, kept until the page is reloaded
+  screen: null, // values of the screen the camera works with
   starting: null, // the start under way, an object of its own for each
   state: 'none',
   aim: null, // aim in pixels from the center, roll in degrees and place of the camera in mm
@@ -132,18 +142,18 @@ const CAM = {
     if (this.pointer) return true;
     let lost = false;
     this.reset();
-    const form = M.form.get(),
-      p = CameraPointer.createPointer({
-        canvas: cv,
-        smoothing: M.smoothing.get(),
-        screen: { inch: M.screen.get(), curve: form === 'auto' ? null : form === 'flach' ? 0 : Math.max(M.radius.get(), smallestRadius()) },
-        camera: {
-          fov: M.hfov.get(),
-          k1: storedDistortion(),
-          exposure: M.exposure.get() === 'fest' ? 'fixed' : 'auto',
-          center: this.center || undefined,
-        },
-      });
+    this.screen = screenValues();
+    const p = CameraPointer.createPointer({
+      canvas: cv,
+      smoothing: M.smoothing.get(),
+      screen: this.screen,
+      camera: {
+        fov: M.hfov.get(),
+        k1: storedDistortion(),
+        exposure: M.exposure.get() === 'fest' ? 'fixed' : 'auto',
+        center: this.center || undefined,
+      },
+    });
     this.pointer = p;
     p.on('state', state => (this.state = MARK_STATES[state] ? state : 'none'));
     p.on('check', takeMeasure);
@@ -179,7 +189,7 @@ const CAM = {
   visible() {
     return this.aim !== null;
   },
-  // Once per drawn frame: take over the aim, once per second check the frame rate
+  // Once per drawn frame: take over the aim, from time to time check the frame rate
   update() {
     if (G.trial) {
       this.aim = { ...mouseAim(), cant: 0, camera: null };
@@ -193,7 +203,7 @@ const CAM = {
     if (p) this.dist = p.distance;
     this.stats = this.pointer.stats;
     this.fps = this.stats.fps;
-    if (now - this.checkedAt < 1000) return;
+    if (now - this.checkedAt < CAMERA.checkEvery) return;
     this.checkedAt = now;
     this.watchSpeed();
     if (this.inWorker && !this.stats.inWorker && G.running)
@@ -234,21 +244,25 @@ function smoothingSlider(parent, onChange = () => {}) {
 function cameraActive() {
   return G.camTest || G.running;
 }
-// Corner marks, and the dots while measuring. Comes after the content and before the crosshair
+// Corner marks, and the dots while measuring. Comes after the content and the crosshair: what covers them moves the place the camera finds
 function drawMarks() {
   if (CAM.pointer) CAM.pointer.drawMarks();
 }
-// Size of the screen from its diagonal: mm per pixel of the page. While the camera is on, the value the library uses
+// Size of the screen from its diagonal: mm per pixel of the page. While the camera is on, the value the library uses.
+// Without it the same: in fullscreen the page is as large as the screen, which is right at any zoom
 function mmPerPixel() {
   if (CAM.pointer) return CAM.pointer.mmPerPixel;
-  return (M.screen.get() * SETUP.inch) / Math.hypot(screen.width, screen.height);
+  const full = matchMedia('(display-mode: fullscreen)').matches || document.fullscreenElement,
+    pixels = full ? Math.hypot(innerWidth, innerHeight) : Math.hypot(screen.width, screen.height);
+  return (M.screen.get() * SETUP.inch) / pixels;
 }
 function centerCamera() {
   if (CAM.setCenter()) setMsg(T('Mitte gesetzt'), '', TIMING.msgShort);
 }
 // While a start is under way further clicks do not count: they would create two camera streams, and only the second one would be stopped again
 // note: element for the error message, onFail: what follows a failed start. Without a camera the start is repeated once there is one
-async function withCamera(action, note = byId('camError'), onFail = showMenu) {
+// again: what follows when a missing camera is plugged in later
+async function withCamera(action, note = byId('camError'), onFail = showMenu, again = action) {
   if (CAM.starting) return;
   const own = (CAM.starting = {});
   stopWaiting();
@@ -263,7 +277,7 @@ async function withCamera(action, note = byId('camError'), onFail = showMenu) {
     note.textContent = T(CAM_ERRORS[e.name] || CAM_ERRORS.other);
     onFail();
     offerTrial(!G.running);
-    if (['NotFoundError', 'lost'].includes(e.name)) waitForCamera(() => withCamera(action, note, onFail));
+    if (['NotFoundError', 'lost'].includes(e.name)) waitForCamera(() => withCamera(again, note, onFail));
     return;
   } finally {
     if (CAM.starting === own) CAM.starting = null;
@@ -286,12 +300,47 @@ function cameraLost() {
   if (!running) waitForCamera(() => withCamera(() => startCamTest(setupFirst)));
   else if (!paused) waitForCamera(() => setPaused(false));
 }
+/* The library takes the values of the screen only at the start of the camera
+   Situation                                  What follows
+   values as at the start, camera runs        action at once
+   values changed since then                  camera starts again, then action
+   camera is starting                         action waits for it, only the newest one is kept
+   closeLens() meanwhile                      no action, the camera runs on
+   camera does not start                      menu with a message, the setup opens again once there is a camera */
+let waitingAction = null;
+function withScreen(action) {
+  const now = screenValues(),
+    { screen } = CAM,
+    { setupFirst } = G;
+  if (CAM.starting) {
+    waitingAction = action;
+    return;
+  }
+  if (screen && screen.inch === now.inch && screen.curve === now.curve) return action();
+  CAM.stop();
+  // Errors and spread of the old values
+  CHECK.dots = [];
+  CHECK.rest = [];
+  waitingAction = action;
+  withCamera(
+    () => {
+      const next = waitingAction;
+      waitingAction = null;
+      // The values can have changed once more while the camera was starting
+      if (next) withScreen(next);
+    },
+    byId('camError'),
+    showMenu,
+    () => startCamTest(setupFirst),
+  );
+}
 // Back to the menu, by default to the page shown last
 function showMenu(page = menuPage) {
   G.look = null;
   delete document.body.dataset.panel;
   delete document.body.dataset.look;
   CAM.stop();
+  closeLens();
   AUDIO.stopLoop();
   G.running = G.paused = G.camTest = G.setupFirst = false;
   G.finale = null;
@@ -311,8 +360,8 @@ const SETUP_ROWS = [
 // Instructions before the first game: what the player should do, in this order
 const SETUP_STEPS = [
   'Richte die Kamera auf den Bildschirm, bis alle vier weißen Eckmarken im Kamerabild sind.',
-  'Bewege die Kamera: Das Fadenkreuz folgt ihr. Du musst nichts treffen.',
-  'Zeigt das Fadenkreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.',
+  'Bewege die Kamera: Das Kreuz folgt ihr. Du musst nichts treffen.',
+  'Zeigt das Kreuz nicht dorthin, wohin du zielst, ziele auf den Punkt in der Mitte und drücke C.',
   'Stehen die Anzeigen unten auf Grün oder Gelb, drücke „Weiter zum Spiel“.',
 ];
 // For each item: row, grade (good, fair, bad or null for not known yet), display, help
@@ -339,12 +388,18 @@ function setupSection(first) {
     s.append(el('div', 'p-note', T('Vor dem ersten Spiel, in vier Schritten:')), steps);
   }
   for (const [key, label] of SETUP_ROWS) hudRow(s, key, label);
-  HUD.setHelp = el('div', 'p-note');
-  s.append(HUD.setHelp);
-  UI.button(s, { label: T(first ? 'Weiter zum Spiel' : 'Fertig'), primary: true, onClick: finishSetup }).classList.add('p-pause');
+  // The hint keeps its room, otherwise everything below would jump
+  HUD.setHelp = UI.steady(
+    s,
+    'p-note',
+    SETUP_HELP.map(text => T(text)),
+  );
+  UI.button(s, { label: T(first ? 'Weiter zum Spiel' : 'Fertig'), primary: true, small: true, onClick: finishSetup }).classList.add(
+    'p-pause',
+  );
 }
 // The grade is not told by its color alone
-const GRADE_SIGN = { good: '✓', fair: '!', bad: '✗' };
+const GRADE_SIGN = { good: '✓', fair: '!', bad: '✗', open: '○' };
 function updateSetupRows() {
   const checks = setupChecks(),
     open = checks.find(c => c[1] && c[1] !== 'good');
@@ -352,86 +407,140 @@ function updateSetupRows() {
     put(key, (grade ? GRADE_SIGN[grade] + ' ' : '') + text);
     if (HUD[key]) HUD[key].style.color = grade ? THEME.measure[grade] : '';
   }
-  put('setHelp', open ? T(open[3]) : checks.every(c => c[1] === 'good') ? T('Alles bereit') : '');
+  if (HUD.setHelp) HUD.setHelp(open ? T(open[3]) : checks.every(c => c[1] === 'good') ? T(ALL_GOOD) : '');
 }
 // The setup counts as done. When it came before the first game, the game begins now
 function finishSetup() {
   store(SETUP_DONE, '1');
-  const play = G.setupFirst;
-  G.setupFirst = false;
-  if (play) {
-    G.camTest = false;
+  closeLens();
+  if (!G.setupFirst) {
+    showMenu();
+    return;
+  }
+  withScreen(() => {
+    G.setupFirst = G.camTest = false;
     // The camera stays on for the game: no dots and no measurement in it
     CAM.pointer.check(false);
-    CAM.pointer.cancelCalibration();
     beginRun();
-  } else showMenu();
+  });
 }
 function startCamTest(first = false) {
   resize();
   G.camTest = true;
   G.setupFirst = first;
-  G.testSight = 'kreuz';
+  G.testSight = FIRST_SIGHT;
   G.testPage = 'mess';
+  closeLens();
   resetMeasure();
   G.fx = [];
   G.testHits = [];
   G.msg = null;
   G.time = 0;
-  document.getElementById('menu').classList.add('hidden');
+  byId('menu').classList.add('hidden');
   clearPanel();
   setInFront(true);
   setupSection(first);
-  const s = hudSection('Kamera einrichten');
   HUD.preview = el('canvas', 'p-canvas');
-  s.append(HUD.preview);
+  hudSection('Kamerabild').append(HUD.preview);
   sizePanelCanvas(HUD.preview, CAMERA.aspect);
-  cameraRows(s);
-  s.append(
-    el('div', 'p-note', T('Das Fadenkreuz zeigt, wohin die Kamera gerichtet ist. Mindestens zwei Eckmarken müssen im Kamerabild sein.')),
-  );
-  smoothingSlider(hudSection('Fadenkreuz'), v => {
+  const g = hudSection('Genauigkeit'),
+    row = el('div', 'btnrow');
+  measureRows(g);
+  g.append(row);
+  for (const [label, run] of [
+    ['Linse einmessen', openLens],
+    ['Verzögerung messen', startDelay],
+  ])
+    UI.button(row, {
+      label: T(label),
+      small: true,
+      onClick: () => {
+        showTestPage('mess');
+        run();
+      },
+    });
+  // Rarely needed, so it does not take room from the rest. Before the first game the steps need the room of the keys
+  if (!first) HUD.testKeys = keyList(testKeys());
+  const more = UI.fold(hudSection(), T('Details'));
+  if (first) HUD.testKeys = keyList(testKeys(), more);
+  smoothingSlider(more, v => {
     M.smoothing.set(v);
     CAM.pointer.smoothing = v;
   });
-  const g = hudSection('Genauigkeit');
-  measureRows(g);
-  for (const [label, run] of [
-    ['Linse einmessen', startLens],
-    ['Verzögerung messen', startDelay],
-  ])
-    UI.button(g, {
-      label: T(label),
-      onClick: () => {
-        G.testPage = 'mess';
-        run();
-      },
-    }).classList.add('p-pause');
-  keyList([
-    ['Linksklick', 'Probetreffer'],
+  cameraRows(more);
+  more.append(
+    el('div', 'p-note', T('Das Fadenkreuz zeigt, wohin die Kamera gerichtet ist. Mindestens zwei Eckmarken müssen im Kamerabild sein.')),
+  );
+}
+/* Keys of the camera setup. The test pattern shows its own cross, and trial shots would cover its dots
+   Key                                     Test pattern    Target
+   left click, V, L, 1 / 2, X              nothing         as listed
+   C, T, Esc                               as listed       as listed */
+function testKeys() {
+  const target = !measureActive();
+  return [
+    target && ['Linksklick', 'Probetreffer'],
     ['C', 'Mitte setzen'],
-    ['V', 'Fadenkreuz wechseln'],
-    ['L', 'Beleuchtung'],
-    ['1 / 2', 'Leuchtstärke − / +'],
+    target && ['V', 'Fadenkreuz wechseln'],
+    target && ['L', 'Beleuchtung'],
+    target && ['1 / 2', 'Leuchtstärke − / +'],
     ['T', 'Messbild / Zielscheibe'],
-    ['X', 'Treffer löschen'],
+    target && ['X', 'Treffer löschen'],
     ['Esc', 'Zurück'],
-  ]);
+  ].filter(Boolean);
+}
+// page: 'mess' for the test pattern, 'scheibe' for the target
+function showTestPage(page) {
+  G.testPage = page;
+  if (page !== 'mess') closeLens();
+  if (HUD.testKeys) fillKeys(HUD.testKeys, testKeys());
+}
+function trialShot() {
+  if (CAM.visible() && !measureActive()) G.testHits.push({ x: CAM.aim.sx, y: CAM.aim.sy });
+}
+function pressTestKey(code) {
+  if (code === 'KeyC') centerCamera();
+  else if (code === 'KeyT') showTestPage(measureActive() ? 'scheibe' : 'mess');
+  else if (code === 'Escape') {
+    if (CHECK.lens) closeLens();
+    else showMenu();
+  } else if (measureActive()) return;
+  else if (code === 'KeyL') nextLight();
+  else if (code === 'Digit1' || code === 'Digit2') changeLight(code === 'Digit2' ? 1 : -1);
+  else if (code === 'KeyX') G.testHits = [];
+  else if (code === 'KeyV') {
+    const ids = Object.keys(SIGHTS);
+    G.testSight = ids[(ids.indexOf(G.testSight) + 1) % ids.length];
+  }
+}
+// Dark content leads to long exposures while the camera controls them. Then the library wants a gray one.
+// Asked in every frame, the exposure can become fixed after the start
+function testBackground() {
+  return CAM.pointer.background ?? C.testBg;
 }
 function renderCamTest() {
   const measuring = measureActive(),
     cx = W / 2,
     cy = Hh / 2;
   CAM.pointer.check(measuring);
-  ctx.fillStyle = C.testBg;
+  ctx.fillStyle = testBackground();
   ctx.fillRect(0, 0, W, Hh);
   if (measuring) drawMeasureGrid();
   else faceRings(ctx, cx, cy, (Math.min(W, Hh) * CAM_TEST.cardFrac) / TARGETS.issf10.cardMm, []);
   brighten();
+  if (measuring) drawErrors();
+  else
+    for (const h of G.testHits) {
+      // The dark rim shows the hit on gray, the color shows it on black
+      circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR + CAM_TEST.hitRim, C.frameInk);
+      circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+    }
+  if (CAM.visible()) {
+    if (measuring) drawAimCross();
+    else drawSight(ctx, G.testSight, cx + CAM.aim.sx, cy + CAM.aim.sy, sightInfo(null));
+  }
   drawMarks();
   if (measuring) drawMeasure();
-  for (const h of G.testHits) circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
-  if (CAM.visible()) drawSight(ctx, G.testSight, cx + CAM.aim.sx, cy + CAM.aim.sy, sightInfo(null));
   drawMessage();
 }
 function cameraRows(s) {
@@ -468,7 +577,8 @@ function drawPreview() {
   // The camera image is dimmed, otherwise the marks in it would count as marks themselves
   const outlines = CAM.visible() ? CAM.pointer.outlines : null;
   c.lineWidth = 2 * panelRatio();
-  c.strokeStyle = C.aim;
+  // Where the marks are according to the calculated position, also when one of them is covered
+  c.strokeStyle = THEME.measure.good;
   for (const [corner, across, down] of outlines || []) {
     c.beginPath();
     for (const p of [across, corner, down]) c.lineTo(p.x * w, p.y * h);
