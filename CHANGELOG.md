@@ -11,6 +11,8 @@ All notable changes to Plink Arena are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Added
 
 - The open list of the crosshairs and of the illumination shows a preview of the entry under the pointer, also with the arrow keys
@@ -74,6 +76,7 @@ First version.
 - The game pauses when the camera is unplugged and goes on once it is back
 - English and German
 
-[Unreleased]: https://github.com/Maik-0000FF/plink-arena/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Maik-0000FF/plink-arena/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Maik-0000FF/plink-arena/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Maik-0000FF/plink-arena/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Maik-0000FF/plink-arena/releases/tag/v0.1.0
