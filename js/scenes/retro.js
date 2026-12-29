@@ -71,15 +71,16 @@ function invasionEdge(half) {
 function makeInvasion() {
   return newLane({ type: 'invasion', d: BOOTH.dist, dir: 1, stepT: 0, shipT: 0, targets: formation() });
 }
+const isShip = t => t.fig === 'pixSchiff';
+// A new formation. A ship that is flying past stays and can still be hit
 function resetInvasion(ln) {
-  ln.targets = formation();
+  ln.targets = [...formation(), ...ln.targets.filter(t => isShip(t) && standing(t))];
   ln.dir = 1;
   ln.stepT = G.time + INVASION.resetWait;
 }
 function updateInvasion(ln, dt) {
   const I = INVASION,
     r = G.run,
-    isShip = t => t.fig === 'pixSchiff',
     swarm = ln.targets.filter(t => !isShip(t) && standing(t)),
     edge = invasionEdge(stageHalf());
   for (const t of ln.targets)
@@ -144,12 +145,13 @@ function drawInvasion(V) {
   drawRetroHud();
 }
 
-function birdHeading(t) {
+// New direction. from: time from which the next turn is counted
+function birdHeading(t, from = G.time) {
   const a = rand(...FLIGHT.heading) * (Math.random() < 0.5 ? 1 : -1),
     dir = Math.random() < 0.5 ? 1 : -1;
   t.vx = Math.cos(a) * dir;
   t.vy = -Math.sin(a);
-  t.turnT = G.time + rand(...FLIGHT.turn);
+  t.turnT = from + rand(...FLIGHT.turn);
 }
 function flock() {
   const F = FLIGHT,
@@ -164,7 +166,8 @@ function flock() {
         born: G.time + i * F.delay,
         color: quick ? undefined : S.balloons[i % S.balloons.length],
       });
-    birdHeading(t);
+    // The birds start one after the other
+    birdHeading(t, t.born);
     t.vy = -Math.abs(t.vy) - F.climb;
     return t;
   });

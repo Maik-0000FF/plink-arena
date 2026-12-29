@@ -131,7 +131,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, isShip, formation, pixelTarget, INVASION, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -594,6 +594,44 @@ check(
     AUDIO.play = real;
     G.finale = null;
     return again && lives === 0 && !played.includes('schritt');
+  }),
+);
+check(
+  'Pixel Invasion: a passing ship stays when a new formation comes, one that was hit does not',
+  inGame(() => {
+    const ships = (hit, clear) => {
+      startGame('invasion');
+      G.run.lives = 3;
+      const ln = currentLane(),
+        ship = pixelTarget('pixSchiff', INVASION.shipSize, { x: 0, y: INVASION.shipY, dir: 1 });
+      G.time = 1;
+      ln.stepT = 0;
+      ln.shipT = Infinity;
+      if (hit) ship.goneT = G.time;
+      // Either the last figure is hit, or the formation reaches the ground
+      if (clear) for (const t of ln.targets) t.goneT = G.time;
+      else for (const t of ln.targets) t.y = INVASION.base;
+      ln.targets.push(ship);
+      updateInvasion(ln, 0.01);
+      const figures = ln.targets.filter(t => !isShip(t));
+      return [ln.targets.includes(ship), ship.x > 0, figures.length === formation().length && figures.every(standing)].join();
+    };
+    return (
+      ships(false, true) === 'true,true,true' &&
+      ships(false, false) === 'true,true,true' &&
+      ships(true, true).startsWith('false,') &&
+      ships(true, false).startsWith('false,')
+    );
+  }),
+);
+check(
+  'Pixel Flight: no bird turns before the shortest time after its own start',
+  inGame(() => {
+    startGame('flug');
+    G.run.wave = 10;
+    for (let i = 0; i < 200; i++)
+      if (flock().some(t => t.turnT < t.born + FLIGHT.turn[0] || t.turnT > t.born + FLIGHT.turn[1])) return false;
+    return flock().length > 3;
   }),
 );
 check(
