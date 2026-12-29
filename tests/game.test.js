@@ -110,7 +110,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -694,13 +694,24 @@ check(
 /* What covers marks or dots moves the place the camera finds
    Page                    Below the marks and dots       Above them
    game                    sight                          messages
-   test page, target       sight                          messages
+   test page, target       trial shots, sight             messages
    test page, measuring    errors, cross with long arms   dark center of the latency measurement, instructions, messages */
 check(
   'Marks: nothing of the display covers them',
   inGame(() => {
-    const real = { drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure, visible: CAM.visible, pointer: CAM.pointer, aim: CAM.aim },
+    const real = {
+        circle,
+        drawSight,
+        drawMarks,
+        drawErrors,
+        drawAimCross,
+        drawMeasure,
+        visible: CAM.visible,
+        pointer: CAM.pointer,
+        aim: CAM.aim,
+      },
       drawn = [];
+    circle = (c, x, y, r) => r === CAM_TEST.hitR && drawn.push('shot');
     drawSight = () => drawn.push('sight');
     drawMarks = () => drawn.push('MARKS');
     drawErrors = () => drawn.push('errors');
@@ -711,17 +722,19 @@ check(
     CAM.aim = { sx: 0, sy: 0, cant: 0, camera: { x: 0, y: 0, z: 800 } };
     const pictures = [];
     G.camTest = true;
+    G.testHits = [{ x: 10, y: 10 }];
     for (G.testPage of ['scheibe', 'mess']) {
       render();
       pictures.push(drawn.splice(0).join(' '));
     }
     G.camTest = false;
+    G.testHits = [];
     startGame('bude');
     render();
     pictures.push(drawn.splice(0).join(' '));
-    ({ drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure } = real);
+    ({ circle, drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure } = real);
     Object.assign(CAM, { visible: real.visible, pointer: real.pointer, aim: real.aim });
-    return pictures.join() === 'sight MARKS,errors cross MARKS instructions,sight MARKS';
+    return pictures.join() === 'shot sight MARKS,errors cross MARKS instructions,sight MARKS';
   }),
 );
 check(
@@ -771,6 +784,54 @@ check(
     const up = amountY(Hh * 0.8, 40),
       down = amountY(Hh * 0.2, 40);
     return up < Hh * 0.8 - 40 && down > Hh * 0.2 + 40;
+  }),
+);
+check(
+  'Settings: moving the slider of the diagonal moves the one of the radius',
+  inGame(() => {
+    const real = { document, M: { ...M } },
+      sliders = [];
+    // As much of an element as the settings need. A slider keeps its value between its ends, as in the browser
+    class Element {
+      constructor(tag) {
+        Object.assign(this, { tag, on: {}, style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+        if (tag === 'input') sliders.push(this);
+      }
+      append() {}
+      setAttribute() {}
+      removeAttribute() {}
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+      get value() {
+        return String(Math.min(this.max, Math.max(this.min, this.given)));
+      }
+      set value(v) {
+        this.given = Number(v);
+      }
+      getContext() {
+        return cv.getContext('2d');
+      }
+    }
+    document = {
+      createElement: tag => new Element(tag),
+      getElementById: () => new Element('div'),
+      querySelectorAll: () => [],
+    };
+    store('setup_radius', 1000);
+    buildSettings();
+    const diagonal = sliders.find(e => e.min === 10 && e.max === 100),
+      move = inch => {
+        diagonal.value = inch;
+        diagonal.on.input();
+        return M.radius.get();
+      },
+      found = [move(27), move(75), move(27)].join();
+    document = real.document;
+    for (const k of Object.keys(M)) delete M[k];
+    Object.assign(M, real.M);
+    for (const k of ['setup_radius', 'setup_screen', 'setup_k1']) store(k, '');
+    return found === '1000,1060,1000';
   }),
 );
 check(
