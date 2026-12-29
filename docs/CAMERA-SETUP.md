@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ![The camera setup page](assets/pages/camera-setup.webp)
 
-*The setup page as it opens before the first game: the test pattern on the left, the four steps and the three items in the sidebar. The camera picture in the sidebar is drawn for this screenshot, it does not come from a real camera. That is why the errors are smaller than you will see with yours. The test pattern now shows a thin cross instead of the crosshair in the pictures.*
+*The setup page as it opens before the first game: the test pattern on the left, the four steps and the three items in the sidebar. The camera picture in the sidebar is drawn for this screenshot, it does not come from a real camera. That is why the errors are smaller than you will see with yours. The test pattern now shows a thin cross instead of the crosshair in the pictures, and it is gray while the camera controls the exposure itself.*
 
 ## Why
 
@@ -37,7 +37,8 @@ The page opens by itself before your first game. Later you find it as **Set up c
 The page shows a grid with 15 dots. While the camera looks at it, the game measures at every dot how far the calculated position is from the true one.
 
 - The grid lines are 50 mm apart, the rings around the center have a radius of 25, 50 and 100 mm.
-- At every dot an arrow shows the direction of the error, enlarged, with the amount in millimeters: green up to 0.5 mm, yellow up to 1.5 mm, red above.
+- At every dot an arrow shows the direction of the error, enlarged, with the amount in millimeters: green up to 0.5 mm, yellow (brown on gray) up to 1.5 mm, red above. The larger the error, the thicker the ring.
+- While the camera controls the exposure itself, the page is gray. Black would make the camera expose longer, and the marks would smear when you move it.
 - The sidebar lists the mean error, the largest error, the spread at rest (put the camera down for this) and the latency.
 
 ![Test pattern with the measured values in the sidebar](assets/pages/camera-setup-values.webp)

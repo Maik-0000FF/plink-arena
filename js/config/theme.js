@@ -194,6 +194,16 @@ const THEME = {
     labelPx: 11,
     textPx: 16,
   }, // labelPx, textPx: font sizes of the measures and of the message
+  // The colors of the test pattern on the light gray that is drawn while the camera controls the exposure: darker, so that they stay readable
+  measureOnGray: {
+    grid: '#8b929c',
+    ring: '#4b5563',
+    text: '#1f2937',
+    cross: '#000000',
+    good: '#0f4423',
+    fair: '#5c330e',
+    bad: '#751818',
+  },
   font: {
     comic: '"Baloo 2", "Comic Neue", ui-rounded, "Comic Sans MS", system-ui, sans-serif',
     msg: '600 21px system-ui, sans-serif',

@@ -29,7 +29,7 @@ const MEASURE = {
   cross: { gap: 1, size: 6, width: 1.5 }, // radii of the dots from the middle to the arms and to their ends, line width in pixels
   darkSize: 2, // radii of the disc that hides the center dot in the latency measurement
   amountAt: 14, // pixels from the ring to the middle of the amount
-  crossDark: 0.3, // from this share of white over the picture the cross is black
+  lines: { good: 2, fair: 3, bad: 4.5 }, // width of ring and arrow in pixels, on gray the colors alone are hard to tell apart
 };
 // Instruction for each side that still needs images
 const LENS_MOVE = {
@@ -160,9 +160,13 @@ function takeLens({ result, fov, k1, curve, frames, needed, missing }) {
 }
 
 /* ---------- Display ---------- */
+// Colors of the test pattern for its background
+function measureColors() {
+  return CAM.pointer.background ? { ...THEME.measure, ...THEME.measureOnGray } : THEME.measure;
+}
 // Grid and circles, below the corner marks
 function drawMeasureGrid() {
-  const S1 = THEME.measure,
+  const S1 = measureColors(),
     mm = mmPerPixel(),
     cx = W / 2,
     cy = Hh / 2,
@@ -204,7 +208,7 @@ function drawAimCross() {
   ctx.save();
   ctx.translate(W / 2 + CAM.aim.sx, Hh / 2 + CAM.aim.sy);
   ctx.rotate((CAM.aim.cant * Math.PI) / 180);
-  ctx.strokeStyle = LIFTED.alpha < MEASURE.crossDark ? THEME.measure.cross : THEME.measure.back;
+  ctx.strokeStyle = measureColors().cross;
   ctx.lineWidth = width * UI_SCALE;
   ctx.beginPath();
   for (const s of [-1, 1]) {
@@ -222,7 +226,7 @@ function amountY(y, ring) {
 }
 // Errors at the dots, below the corner marks and the dots
 function drawErrors() {
-  const S1 = THEME.measure,
+  const S1 = measureColors(),
     mm = mmPerPixel(),
     r = dotRadius(),
     center = CHECK.dots.length ? centerDot(CHECK.dots) : -1;
@@ -230,12 +234,12 @@ function drawErrors() {
     if (!e || (i === center && CHECK.flash)) return;
     // Magnified error arrow with the amount beside it. Both outside of the dot, so that they do not disturb the measurement
     const d = Math.hypot(e.x, e.y),
-      color = d <= MEASURE.good ? S1.good : d <= MEASURE.fair ? S1.fair : S1.bad,
+      grade = d <= MEASURE.good ? 'good' : d <= MEASURE.fair ? 'fair' : 'bad',
       a = Math.atan2(e.y, e.x),
       from = r * MEASURE.ringAt,
       to = from + (d * MEASURE.zoom) / mm;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2 * UI_SCALE;
+    ctx.strokeStyle = S1[grade];
+    ctx.lineWidth = MEASURE.lines[grade] * UI_SCALE;
     ctx.beginPath();
     ctx.arc(x, y, from, 0, TAU);
     ctx.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from);
@@ -244,13 +248,13 @@ function drawErrors() {
     ctx.font = Math.round(S1.labelPx * UI_SCALE) + 'px ' + THEME.font.hud;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
+    ctx.fillStyle = S1[grade];
     ctx.fillText(fmt(d, 2) + ' mm', x, amountY(y, from));
   });
 }
 // Dark center of the latency measurement and the instructions, above the dots
 function drawMeasure() {
-  const S1 = THEME.measure;
+  const S1 = measureColors();
   stepFlash(performance.now());
   if (CHECK.dark) circle(ctx, W / 2, Hh / 2, dotRadius() * MEASURE.darkSize, S1.back);
   const lines =

@@ -110,7 +110,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, circle:writable, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -752,6 +752,48 @@ check(
     p.drawMarks();
     const clear = Math.max(...radii) / Math.min(...radii);
     return Math.abs(clear - MEASURE.clear) < 1e-9 && MEASURE.cross.size > 1.25 * clear && MEASURE.ringAt > clear;
+  }),
+);
+/* Background of the test pages, and with it the colors of the test pattern
+   Exposure                              Background        Colors
+   fixed, or set by the player           black             light
+   controlled by the camera              gray (library)    dark
+   becomes fixed after the start         changes to black with the next frame */
+check(
+  'Test pages: gray while the camera controls the exposure, readable on both backgrounds',
+  inGame(() => {
+    const real = CAM.pointer,
+      part = v => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
+      rgb = c =>
+        c[0] === '#'
+          ? c
+              .slice(1)
+              .match(/../g)
+              .map(x => parseInt(x, 16))
+          : c.match(/\d+/g).map(Number),
+      light = c => rgb(c).reduce((sum, v, i) => sum + part(v) * [0.2126, 0.7152, 0.0722][i], 0),
+      contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05),
+      canvas = { getContext: () => ({}) },
+      made = exposure => CameraPointer.createPointer({ canvas, screen: { inch: 27 }, camera: { exposure } }),
+      look = pointer => {
+        CAM.pointer = pointer;
+        const back = testBackground(),
+          colors = measureColors();
+        return { back, readable: ['text', 'good', 'fair', 'bad', 'cross'].every(k => contrast(colors[k], back) >= 4.5) };
+      },
+      automatic = look(made('auto')),
+      fixed = look(made('fixed')),
+      changing = { background: 'rgb(168, 168, 168)' },
+      before = look(changing);
+    changing.background = null;
+    const after = look(changing);
+    CAM.pointer = real;
+    return (
+      automatic.back !== C.testBg &&
+      fixed.back === C.testBg &&
+      [automatic, fixed, before, after].every(l => l.readable) &&
+      after.back === C.testBg
+    );
   }),
 );
 check(
