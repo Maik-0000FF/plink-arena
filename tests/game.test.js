@@ -132,7 +132,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, DPR:writable, layer:writable, CACHE, SCENES, SOFT, paintCloseup, drawStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, GRADE_SIGN, SETUP_HELP, openLens, showTestPage, startDelay, setScreenCurve:writable, screenDraft:writable, screenFields:writable, SETUP, showLens:writable, offerTrial:writable, runLens, waitForCamera:writable, screenValues, closeLens, withScreen:writable, DPR:writable, layer:writable, CACHE, SCENES, SOFT, paintCloseup, drawStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -1509,6 +1509,302 @@ check(
   }),
 );
 check(
+  'Lens calibration: the guide leads through its steps, after the table in js/camera/measure.js',
+  inGame(() => {
+    const real = {
+        document,
+        pointer: CAM.pointer,
+        M: { ...M },
+        visible: CAM.visible,
+        screen: CAM.screen,
+        showMenu,
+        withCamera,
+        screenDraft,
+        curve: setScreenCurve,
+      },
+      calls = [],
+      stage = [];
+    class Node {
+      constructor(tag, text = '') {
+        Object.assign(this, { tag, textContent: text, children: [], style: {}, on: {} });
+        this.classList = { toggle: (name, on) => (this[name] = on) };
+      }
+      setAttribute() {}
+      append(...e) {
+        this.children.push(...e);
+      }
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+      remove() {
+        stage.length = 0;
+      }
+      contains() {
+        return false;
+      }
+      focus() {
+        calls.push('focus ' + this.textContent);
+      }
+    }
+    document = { createElement: tag => new Node(tag), getElementById: () => ({ append: e => stage.push(e) }) };
+    showMenu = () => calls.push('menu');
+    setScreenCurve = () => {};
+    let inch = 27;
+    M.screen = { get: () => inch };
+    M.form = { get: () => 'flach' };
+    let drafted = 27;
+    screenDraft = () => ({ take: () => (inch = drafted) });
+    withCamera = action => {
+      calls.push('camera');
+      CAM.pointer = pointer;
+      CAM.screen = screenValues();
+      action();
+    };
+    M.hfov = { set: v => calls.push('fov ' + v) };
+    CAM.visible = () => true;
+    const pointer = { stop() {}, calibrate: () => calls.push('calibrate'), cancelCalibration: () => calls.push('cancel') };
+    CAM.pointer = pointer;
+    CAM.screen = screenValues();
+    G.camTest = true;
+    G.testPage = 'mess';
+    const all = (e, tag) => e.children.flatMap(c => [...(c.tag === tag ? [c] : []), ...all(c, tag)]),
+      buttons = () => stage.flatMap(e => all(e, 'button')),
+      press = label =>
+        buttons()
+          .find(b => b.textContent === T(label))
+          .on.click(),
+      step = () => CHECK.lens && CHECK.lens.step + ' ' + buttons().map(b => b.textContent),
+      expect = (name, labels) => name + ' ' + labels.map(l => T(l)),
+      done = () => stage.flatMap(e => all(e, 'span')).filter(e => e.textContent.startsWith(GRADE_SIGN.good)).length,
+      progress = missing => takeLens({ result: null, frames: 3, needed: 12, missing }),
+      ok = [];
+    openLens();
+    ok.push(step() === expect('ready', ['Starten', 'Abbrechen']), !calls.includes('calibrate'));
+    // Nothing is measured yet, so a result changes nothing
+    takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
+    ok.push(CHECK.lens.step === 'ready');
+    press('Starten');
+    ok.push(step() === expect('run', ['Abbrechen']), calls.at(-1) === 'calibrate', done() === 0);
+    progress(['right', 'above', 'below']);
+    ok.push(done() === 1);
+    progress(['above', 'below']);
+    ok.push(done() === 2);
+    // The camera loses the marks for a moment, or stands on another side: the directions stay as they are
+    const looks = () =>
+        stage
+          .flatMap(e => all(e, 'span'))
+          .map(e => [e.textContent, ...Object.keys(e).filter(k => e[k] === true)].join())
+          .join('|'),
+      before = looks();
+    for (const side of ['left', null, 'right', null]) {
+      takeLens({ result: null, frames: 3, needed: 12, missing: ['above', 'below'], side });
+      ok.push(looks() === before);
+    }
+    progress([]);
+    ok.push(done() === 4);
+    takeLens({ result: 'flat' });
+    ok.push(step() === expect('failed', ['Wiederholen', 'Abbrechen']));
+    press('Wiederholen');
+    takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
+    ok.push(step() === expect('ok', ['Fertig', 'Wiederholen']), calls.includes('fov 60'));
+    // Escape closes the guide first, then the setup
+    pressTestKey('Escape');
+    ok.push(CHECK.lens === null, stage.length === 0, !calls.includes('menu'));
+    pressTestKey('Escape');
+    ok.push(calls.at(-1) === 'menu');
+    // The target and the latency measurement close it as well
+    for (const leave of [() => showTestPage('scheibe'), startDelay]) {
+      openLens();
+      press('Starten');
+      leave();
+      ok.push(CHECK.lens === null, stage.length === 0, calls.at(-1) === 'cancel');
+    }
+    // The camera starts again only when the values of the screen have changed
+    ok.push(!calls.includes('camera'));
+    openLens();
+    drafted = 32;
+    press('Starten');
+    ok.push(
+      calls.filter(c => c === 'camera').length === 1,
+      calls.at(-1) === 'calibrate',
+      CHECK.lens.step === 'run',
+      CAM.screen.inch === 32,
+    );
+    closeLens();
+    openLens();
+    // Cancel drops what was set in the guide
+    drafted = 40;
+    press('Abbrechen');
+    ok.push(calls.filter(c => c === 'camera').length === 1, CHECK.lens === null, inch === 32);
+    // Values that do not fit the measurement lead back to where they are set
+    openLens();
+    drafted = 32;
+    press('Starten');
+    takeLens({ result: 'poor' });
+    ok.push(step() === expect('failed', ['Bildschirm prüfen', 'Abbrechen']));
+    press('Bildschirm prüfen');
+    ok.push(CHECK.lens.step === 'ready');
+    closeLens();
+    ({ document, showMenu, withCamera, screenDraft } = real);
+    CAM.screen = real.screen;
+    setScreenCurve = real.curve;
+    CAM.pointer = real.pointer;
+    CAM.visible = real.visible;
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    resetMeasure();
+    G.camTest = false;
+    return ok.every(Boolean);
+  }),
+);
+check(
+  'Screen values before the calibration: a draft until Start, unchanged ones keep the measured distortion',
+  inGame(() => {
+    const real = { M: { ...M }, screenFields },
+      keys = ['screen', 'form', 'radius', 'k1'].map(k => 'setup_' + k),
+      before = keys.map(k => store(k)),
+      control = v => ({ get: () => v, set: x => (v = x), show() {}, setMin() {} }),
+      fields = () => ({ screen: control(27), form: control('flach'), radius: control(SETUP.radius) }),
+      ok = [];
+    let memory, draft;
+    screenFields = (_, m) => {
+      memory = m;
+      return (draft = fields());
+    };
+    const change = v => {
+      draft.screen.set(v);
+      memory('setup_screen', v);
+      memory('setup_k1', 0);
+    };
+    Object.assign(M, fields());
+    store('setup_k1', -0.1);
+    store('setup_screen', 27);
+    // Moved and left, moved there and back, changed
+    screenDraft();
+    change(32);
+    ok.push(store('setup_k1') === '-0.1', store('setup_screen') === '27', M.screen.get() === 27);
+    const back = screenDraft();
+    change(32);
+    change(27);
+    back.take();
+    ok.push(store('setup_k1') === '-0.1');
+    const other = screenDraft();
+    change(32);
+    other.take();
+    ok.push(store('setup_k1') === '0', store('setup_screen') === '32', M.screen.get() === 32);
+    ({ screenFields } = real);
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    keys.forEach((k, i) => store(k, before[i] ?? ''));
+    return ok.every(Boolean);
+  }),
+);
+/* The camera starts again with other values of the screen, after the table of withScreen in js/camera/camera.js.
+   Its start takes a while here, and the player does something meanwhile */
+const restartCases = () =>
+  inGame(async () => {
+    const real = {
+        document,
+        M: { ...M },
+        start: CAM.start,
+        pointer: CAM.pointer,
+        screen: CAM.screen,
+        showMenu,
+        beginRun,
+        showLens,
+        startCamTest,
+        waitForCamera,
+        offerTrial,
+      },
+      seen = [],
+      value = v => ({ get: () => v }),
+      pointer = { stop() {}, check() {}, calibrate: () => seen.push('calibrate'), cancelCalibration() {} },
+      settle = async () => {
+        for (let i = 0; i < 8; i++) await null;
+      };
+    let inch = 27,
+      finish,
+      plugged;
+    document = { getElementById: () => ({}), createElement: () => ({}) };
+    offerTrial = () => {};
+    Object.assign(M, { screen: { get: () => inch }, form: value('flach'), radius: value(1500) });
+    CAM.start = () => {
+      CAM.screen = screenValues();
+      CAM.pointer = pointer;
+      seen.push('start');
+      return new Promise((yes, no) => (finish = { yes: () => yes(true), no }));
+    };
+    showMenu = () => {
+      closeLens();
+      seen.push('menu');
+    };
+    beginRun = () => seen.push('game');
+    showLens = step => seen.push(step);
+    startCamTest = first => seen.push('setup ' + first);
+    waitForCamera = action => (plugged = action);
+    // Before each case the camera runs with the values. The first step changes them
+    const play = async (...steps) => {
+      seen.length = 0;
+      CAM.pointer = pointer;
+      CAM.starting = null;
+      CAM.screen = screenValues();
+      G.camTest = true;
+      G.testPage = 'mess';
+      G.setupFirst = false;
+      CHECK.flash = null;
+      inch++;
+      for (const step of steps) {
+        step();
+        await settle();
+      }
+      return seen.join();
+    };
+    const yes = () => finish.yes(),
+      first = () => {
+        G.setupFirst = true;
+        finishSetup();
+      },
+      ok = [
+        (await play(runLens, yes)) === 'start,run,calibrate',
+        (await play(runLens, closeLens, yes)) === 'start',
+        (await play(runLens, runLens, yes)) === 'start,run,calibrate',
+        // The latency measurement waits for the camera and takes the place of the calibration
+        (await play(runLens, startDelay)) === 'start' && CHECK.flash === null,
+        (await play(runLens, startDelay, yes)) === 'start' && CHECK.flash !== null,
+        // A double click starts one game and does not lead to the menu
+        (await play(first, finishSetup, yes)) === 'start,game',
+        // Changed once more meanwhile: the camera starts again before the action
+        (await play(runLens, () => inch++, yes, yes)) === 'start,start,run,calibrate',
+        (await play(runLens, () => finish.no({ name: 'NotFoundError' }))) === 'start,menu',
+      ];
+    // Plugged in again: the setup opens, the camera does not run unseen
+    seen.length = 0;
+    plugged();
+    yes();
+    await settle();
+    ok.push(seen.join() === 'start,setup false');
+    ({ document, showMenu, beginRun, showLens, startCamTest, waitForCamera, offerTrial } = real);
+    Object.assign(CAM, { start: real.start, pointer: real.pointer, screen: real.screen, starting: null });
+    for (const k of Object.keys(M)) if (!(k in real.M)) delete M[k];
+    Object.assign(M, real.M);
+    resetMeasure();
+    G.camTest = G.setupFirst = false;
+    return ok.every(Boolean);
+  });
+check(
+  'Setup: every hint has its room, so that nothing jumps when one appears',
+  inGame(() => {
+    const real = { state: CAM.state, visible: CAM.visible };
+    CAM.visible = () => false;
+    const hints = Object.keys(MARK_STATES).flatMap(state => {
+      CAM.state = state;
+      return setupChecks().map(c => c[3]);
+    });
+    Object.assign(CAM, real);
+    return hints.length > 0 && hints.every(text => SETUP_HELP.includes(text));
+  }),
+);
+check(
   'Camera: a lasting low frame rate is reported once during the game',
   inGame(() => {
     startGame('bude');
@@ -1530,9 +1826,9 @@ check(
 check(
   'The first start leads through the setup, later ones straight into the game',
   inGame(() => {
-    const real = { beginRun, startCamTest, withCamera },
+    const real = { beginRun, startCamTest, withCamera, withScreen },
       seen = [];
-    withCamera = action => action();
+    withCamera = withScreen = action => action();
     beginRun = () => seen.push('game');
     startCamTest = first => {
       seen.push(first ? 'setup' : 'camera');
@@ -1549,10 +1845,10 @@ check(
     // A result of the lens that arrives in the game changes nothing
     CHECK.lens = null;
     takeLens({ result: 'ok', fov: 60, k1: 0, curve: 0 });
-    ({ beginRun, startCamTest, withCamera } = real);
+    ({ beginRun, startCamTest, withCamera, withScreen } = real);
     return (
       seen.join() === 'setup,game,game' &&
-      calls.join() === 'check false,cancel' &&
+      calls.join() === 'cancel,check false' &&
       CHECK.lens === null &&
       store(SETUP_DONE) === '1' &&
       !G.camTest
@@ -1941,6 +2237,7 @@ const fullscreenNote = given =>
   })(given);
 (async () => {
   const lost = await lostCases;
+  check('New screen values: while the camera starts only the newest action waits, closing the guide drops it', await restartCases());
   for (const [name, given, refused] of FULLSCREEN_CASES) {
     const found = await fullscreenNote(given);
     check('Fullscreen: ' + name, (refused ? found.refused : found.empty) && found.cleared && found.camera === 'no camera');

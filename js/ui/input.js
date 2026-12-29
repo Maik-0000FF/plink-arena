@@ -32,8 +32,11 @@ window.addEventListener('mousedown', e => {
 window.addEventListener('keydown', e => {
   // Shortcuts of the browser such as Ctrl+C
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  // Held down, Esc would leave more than one level
+  if (e.code === 'Escape' && e.repeat) return;
   if (G.camTest) {
-    pressTestKey(e.code);
+    // An open list handles its keys itself
+    if (!UI.closeOpen && !e.defaultPrevented) pressTestKey(e.code);
     return;
   }
   // In the menu Esc leads back one level, open select lists handle it themselves
@@ -45,7 +48,6 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
-    if (e.repeat) return;
     if (G.paused && !byId('pauseKeys').classList.contains('hidden')) showPauseKeys(false);
     else setPaused(!G.paused);
     return;
@@ -99,6 +101,7 @@ document.addEventListener('visibilitychange', () => {
 function pauseButton(parent) {
   const b = UI.button(parent, {
     label: T('Pause'),
+    small: true,
     onClick: () => {
       b.blur();
       setPaused(true);

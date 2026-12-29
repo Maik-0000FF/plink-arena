@@ -57,8 +57,6 @@ body[data-panel='aus'] #pauseBtn {
 }
 .p-pause {
   margin-top: 10px;
-  padding: 6px 16px;
-  font-size: var(--fs-sm);
   color: var(--text);
 }
 #panel {
@@ -239,7 +237,7 @@ h2 {
     0 0 0 1px var(--accent),
     0 14px 40px -14px var(--glow);
 }
-:is(.ui-card, .ui-btn, .ui-menu, .ui-tab, .ui-choice, .ui-slider):focus-visible {
+:is(.ui-card, .ui-btn, .ui-menu, .ui-tab, .ui-choice, .ui-slider, .ui-fold):focus-visible {
   outline: 2px solid var(--accent2);
   outline-offset: 2px;
 }
@@ -391,6 +389,10 @@ h2 {
     transform var(--ease),
     border-color var(--ease),
     filter var(--ease);
+}
+.ui-btn.small {
+  padding: 6px 16px;
+  font-size: var(--fs-sm);
 }
 .ui-btn:hover {
   border-color: var(--muted);
@@ -729,6 +731,101 @@ h2 {
     position: static;
   }
 }
+/* Instructions on the test pattern. While measuring they end above the middle row of dots, in every window */
+.guide {
+  zoom: var(--ui);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 540px;
+  max-width: 90%;
+  max-height: 96%;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+}
+.guide.measuring {
+  top: auto;
+  bottom: 56%;
+  max-height: 42%;
+  transform: translateX(-50%);
+}
+/* Without its title it stays clear of the upper dots in low windows as well */
+@media (max-height: 760px) {
+  .guide.measuring .p-title {
+    display: none;
+  }
+}
+.guide:focus {
+  outline: none;
+}
+.guide .btnrow {
+  margin-top: 10px;
+}
+#panel .btnrow {
+  gap: 8px;
+  margin-top: 10px;
+}
+.guide-now {
+  font-weight: 600;
+  margin: 4px 0;
+}
+.guide-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+}
+.guide-sides {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  color: var(--muted);
+}
+/* Green once it is done */
+.guide-sides > span {
+  border: 1px solid;
+  border-radius: var(--radius);
+  padding: 3px 0;
+  text-align: center;
+}
+.guide-sides > .done {
+  color: var(--good);
+}
+/* All texts lie on top of each other, so the room is that of the longest one */
+.ui-steady {
+  display: grid;
+}
+.ui-steady > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.ui-steady > .shown {
+  visibility: visible;
+}
+.ui-fold {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-fold::before {
+  content: '▸ ';
+}
+.ui-fold[aria-expanded='true']::before {
+  content: '▾ ';
+}
+.ui-fold[aria-expanded='true'] {
+  margin-bottom: 6px;
+}
 /* Darkens the background picture. Only on the left in the main menu, everywhere on the other pages, so that all text stays readable */
 .scenic {
   background: var(--shade-strong);
@@ -765,6 +862,6 @@ h2 {
 .legal p {
   margin: 0 0 6px;
 }
-.legal a {
+:is(.legal, .guide) a {
   color: var(--accent);
 }

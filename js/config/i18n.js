@@ -304,6 +304,25 @@ const EN = {
   'Das Spiel braucht eine Maus oder ein Touchpad.': 'The game needs a mouse or a touchpad.',
   'Genauigkeit': 'Accuracy',
   'Linse einmessen': 'Calibrate lens',
+  'Stelle oben Größe und Form deines Bildschirms ein. Davon hängt ab, ob die Messung stimmt.':
+    'Set the size and shape of your screen above. The measurement is only right if they are.',
+  'Alle vier Eckmarken müssen im Kamerabild sein. An einem Monitor passt etwa 1 m Abstand.':
+    'All four corner marks must be in the camera image. About 1 m away works well for a monitor.',
+  'Bewege die ganze Kamera nach links, rechts, oben und unten und ziele dabei weiter auf die Mitte. Drehen auf der Stelle reicht nicht.':
+    'Move the whole camera to the left, right, up and down and keep aiming at the center. Turning it on the spot is not enough.',
+  'Halte in jeder Richtung mehrmals kurz still.': 'Hold still for a moment several times in each direction.',
+  'Links': 'Left',
+  'Rechts': 'Right',
+  'Oben': 'Up',
+  'Unten': 'Down',
+  'Abbrechen': 'Cancel',
+  'Wiederholen': 'Repeat',
+  'Bildschirm prüfen': 'Check screen',
+  'Verschwinden die Marken bei Bewegung, schalte den Autofokus der Kamera aus und stelle die Belichtung fest ein.':
+    'If the marks disappear while you move, turn off the autofocus of the camera and set a fixed exposure.',
+  'Autofokus und Belichtung einstellen': 'How to set autofocus and exposure',
+  'Kamerabild': 'Camera image',
+  'Details': 'Details',
   'Verzögerung messen': 'Measure latency',
   'Messbild / Zielscheibe': 'Test pattern / target',
   'T': 'T',
@@ -340,8 +359,7 @@ const EN = {
   'Mach den Raum heller oder stelle den Bildschirm dunkler': 'Brighten the room or turn down the screen brightness',
   'Mach den Raum heller, bei wenig Licht liefern viele Kameras weniger Bilder':
     'Brighten the room: in dim light many cameras deliver fewer frames',
-  'Trage unter Einstellungen die Bildschirmdiagonale ein und nutze „Linse einmessen“':
-    'Enter your screen diagonal under Settings and use “Calibrate lens”',
+  'Nutze „Linse einmessen“ und stelle dort die Bildschirmdiagonale ein': 'Use “Calibrate lens” and set your screen diagonal there',
   'Die Kamera liefert nur {0} Bilder je Sekunde': 'The camera delivers only {0} frames per second',
   'Einrichtung': 'Setup',
   'Kamerabildrate': 'Camera frame rate',

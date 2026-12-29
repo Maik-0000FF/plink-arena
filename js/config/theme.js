@@ -6,7 +6,7 @@
    Central constants: appearance
    ====================================================================== */
 // Colors that more than one part of the appearance uses
-const TONES = { white: '#ffffff', lemon: '#ffe14d', aqua: '#7dfff0', ice: '#a8d8ff', coral: '#ff8a3d', rose: '#ff9ac0' };
+const TONES = { white: '#ffffff', lemon: '#ffe14d', aqua: '#7dfff0', ice: '#a8d8ff', coral: '#ff8a3d', rose: '#ff9ac0', green: '#4dff88' };
 const THEME = {
   css: {
     bg: '#101318',
@@ -20,6 +20,7 @@ const THEME = {
     accent2: '#b9cfee',
     'on-accent': '#0d1520',
     bad: '#ff7b7b',
+    good: TONES.green,
     ink: '#2a1836', // dark outline and text of the colorful areas
     paper: '#fff8ea', // light ground of the colorful areas
     glow: 'rgba(127, 166, 217, .14)',
@@ -62,7 +63,6 @@ const THEME = {
     msgShadow: 'rgba(0,0,0,0.75)',
     frame: '#ffffff',
     frameInk: '#000000',
-    aim: '#ff3b30',
     testBg: '#000000',
     lastHole: '#e2a43b',
   },
@@ -232,7 +232,7 @@ const THEME = {
     text: '#7f93a6',
     cross: '#ffffff',
     back: '#000000',
-    good: '#4dff88',
+    good: TONES.green,
     fair: '#ffc247',
     bad: '#ff5a4a',
     labelPx: 11,
