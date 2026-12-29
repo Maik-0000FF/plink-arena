@@ -565,8 +565,8 @@ function drawSight(c, kind, x, y, info, scale = UI_SCALE) {
   if (S0.fixed) S0.fixed(sightPen(c, S0.color), info);
   c.restore();
 }
-// Sample picture for the menu
-function previewSight(canvas, kind) {
+// Sample picture for the menu. led: { id, power } instead of the chosen illumination
+function previewSight(canvas, kind, led) {
   const k = panelRatio(),
     w = canvas.clientWidth || 240,
     h = 130;
@@ -577,7 +577,7 @@ function previewSight(canvas, kind) {
   c.scale(k, k);
   c.fillStyle = linear(c, 0, 0, w, h, THEME.sight.preview);
   c.fillRect(0, 0, w, h);
-  drawSight(c, kind, w / 2, h / 2, { time: 1, cant: 4, dist: 1.2, speed: 3.4, near: 0.5, lock: false }, 0.9);
+  drawSight(c, kind, w / 2, h / 2, { time: 1, cant: 4, dist: 1.2, speed: 3.4, near: 0.5, lock: false, led }, 0.9);
 }
 // Switch to the next sight in the game and in the camera setup
 function nextSight() {

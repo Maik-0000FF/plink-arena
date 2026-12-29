@@ -5,6 +5,8 @@
 /* ======================================================================
    Building blocks of the interface (built once, used everywhere)
    ====================================================================== */
+// Open list of a choice, in CSS pixels. room: smallest height that is enough below the button, gap: to the button, edge: to the window
+const LIST = { room: 160, gap: 2, edge: 8 };
 const UI = {
   closeOpen: null,
   ids: 0,
@@ -32,7 +34,13 @@ const UI = {
     control.setAttribute('aria-describedby', UI.name(h, 'hint'));
     field.append(h);
   },
-  choice(parent, { label, hint, options, value, onChange }) {
+  /* Button with a list. preview(canvas, value) is optional and draws a picture above the entries of the open list
+     Action                                    Preview         Value
+     list opens                                current entry   stays
+     pointer or arrow keys reach an entry      that entry      stays
+     click on an entry, Enter or space         list closes     that entry
+     Escape, Tab, click beside the list        list closes     stays */
+  choice(parent, { label, hint, options, value, onChange, preview }) {
     const wrap = el('div', 'ui-field'),
       lab = el('div', 'ui-label'),
       btn = el('button', 'ui-choice');
@@ -50,6 +58,8 @@ const UI = {
       cur = value,
       disabled = false,
       list = null,
+      items = null,
+      picture = null,
       hi = 0;
     const render = () => {
       let o = opts.find(x => x.value === cur);
@@ -64,16 +74,17 @@ const UI = {
     const close = () => {
       if (!list) return;
       list.remove();
-      list = null;
+      list = items = picture = null;
       UI.closeOpen = null;
       btn.setAttribute('aria-expanded', 'false');
       btn.removeAttribute('aria-controls');
       btn.removeAttribute('aria-activedescendant');
     };
     const mark = () => {
-      [...list.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
-      const c = list.children[hi];
+      [...items.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
+      const c = items.children[hi];
       if (!c) return;
+      if (picture) preview(picture, opts[hi].value);
       c.scrollIntoView({ block: 'nearest' });
       btn.setAttribute('aria-activedescendant', c.id);
     };
@@ -89,9 +100,19 @@ const UI = {
       if (disabled || !opts.length) return;
       if (UI.closeOpen) UI.closeOpen();
       list = el('div', 'ui-list');
-      list.setAttribute('role', 'listbox');
-      list.setAttribute('aria-labelledby', lab.id);
-      btn.setAttribute('aria-controls', UI.name(list, 'list'));
+      if (preview) {
+        picture = el('canvas', 'ui-preview');
+        // Screen readers read out the name of the entry
+        picture.setAttribute('aria-hidden', 'true');
+        // Otherwise the button would lose the focus, and the list would close
+        picture.addEventListener('mousedown', e => e.preventDefault());
+        list.append(picture);
+      }
+      items = el('div', 'ui-items');
+      items.setAttribute('role', 'listbox');
+      items.setAttribute('aria-labelledby', lab.id);
+      btn.setAttribute('aria-controls', UI.name(items, 'list'));
+      list.append(items);
       hi = Math.max(
         0,
         opts.findIndex(o => o.value === cur),
@@ -112,19 +133,21 @@ const UI = {
             mark();
           }
         });
-        list.append(it);
+        items.append(it);
       });
       document.body.append(list);
       const r = btn.getBoundingClientRect(),
-        below = window.innerHeight - r.bottom - 8,
-        above = r.top - 8;
+        below = window.innerHeight - r.bottom - LIST.edge,
+        above = r.top - LIST.edge;
       list.style.minWidth = r.width + 'px';
       list.style.left = r.left + 'px';
-      if (below >= 160 || below >= above) {
-        list.style.top = r.bottom + 2 + 'px';
+      // Drawn before the list gets its place, so that its height is known
+      if (picture) preview(picture, opts[hi].value);
+      if (below >= LIST.room + (picture ? picture.offsetHeight : 0) || below >= above) {
+        list.style.top = r.bottom + LIST.gap + 'px';
         list.style.maxHeight = below + 'px';
       } else {
-        list.style.bottom = window.innerHeight - r.top + 2 + 'px';
+        list.style.bottom = window.innerHeight - r.top + LIST.gap + 'px';
         list.style.maxHeight = above + 'px';
       }
       UI.closeOpen = close;

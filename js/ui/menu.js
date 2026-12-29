@@ -256,6 +256,7 @@ function buildSettings() {
       '„Kimme und Korn“ und „Diopter“: Auf „Schwer“ oder mit „Visierung selbst ausrichten“ bringst du beide Teile selbst in eine Linie.',
     ),
     options: sightOptions(),
+    preview: previewSight,
     value: saved('sight', known(SIGHTS), 'kreuz'),
     onChange: v => {
       store('sight', v);
@@ -266,6 +267,7 @@ function buildSettings() {
   M.led = UI.choice(a, {
     label: T('Beleuchtung'),
     options: options(LEDS),
+    preview: (canvas, id) => previewSight(canvas, M.sight.get(), { id, power: M.ledPower.get() }),
     value: saved('led', known(LEDS), 'rot'),
     onChange: v => {
       store('led', v);

@@ -11,6 +11,10 @@ All notable changes to Plink Arena are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The open list of the crosshairs and of the illumination shows a preview of the entry under the pointer, also with the arrow keys
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

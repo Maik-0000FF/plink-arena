@@ -402,6 +402,74 @@ check(
   }),
 );
 
+/* The list of a choice, with stand-ins for the elements of the page. After the table of UI.choice in js/ui/controls.js */
+check(
+  'Choice: the preview follows pointer and arrow keys, only a click or Enter chooses',
+  inGame(() => {
+    const real = document,
+      made = [];
+    class Node {
+      constructor(tag) {
+        Object.assign(this, { tag, className: '', children: [], style: {}, on: {}, offsetHeight: 0 });
+        this.classList = { toggle() {} };
+        made.push(this);
+      }
+      setAttribute() {}
+      removeAttribute() {}
+      append(...e) {
+        this.children.push(...e);
+      }
+      remove() {}
+      scrollIntoView() {}
+      getBoundingClientRect() {
+        return { top: 0, bottom: 0, left: 0, width: 0 };
+      }
+      addEventListener(name, f) {
+        this.on[name] = f;
+      }
+    }
+    document = { createElement: tag => new Node(tag), body: new Node('body') };
+    const shown = [],
+      chosen = [],
+      last = name => made.findLast(e => e.className.split(' ')[0] === name),
+      entries = () => last('ui-items').children,
+      key = k => last('ui-choice').on.keydown({ key: k, preventDefault() {} }),
+      choice = preview =>
+        UI.choice(new Node('div'), {
+          label: '',
+          options: ['a', 'b', 'c'].map(v => ({ value: v, label: v })),
+          value: 'b',
+          onChange: v => chosen.push(v),
+          preview,
+        });
+    // Drawing the same entry again changes nothing
+    const c = choice((canvas, v) => shown.at(-1) === canvas.tag + v || shown.push(canvas.tag + v)),
+      found = [];
+    last('ui-choice').on.click();
+    entries()[2].on.mousemove();
+    key('ArrowUp');
+    key('ArrowUp');
+    found.push(shown.join() === 'canvasb,canvasc,canvasb,canvasa', c.get() === 'b' && !chosen.length);
+    key('Escape');
+    found.push(c.get() === 'b' && !chosen.length);
+    key('Enter');
+    key('ArrowDown');
+    key('Enter');
+    found.push(c.get() === 'c' && chosen.join() === 'c');
+    last('ui-choice').on.click();
+    entries()[0].on.mousedown({ button: 0, preventDefault() {} });
+    found.push(c.get() === 'a' && chosen.join() === 'c,a');
+    // Without a preview there is no picture
+    const pictures = made.filter(e => e.tag === 'canvas').length;
+    choice();
+    last('ui-choice').on.click();
+    found.push(entries().length === 3 && made.filter(e => e.tag === 'canvas').length === pictures);
+    key('Escape');
+    document = real;
+    return found.every(Boolean);
+  }),
+);
+
 check(
   'Running target: the side walls stop a shot, in the window it counts',
   inGame(() => {
