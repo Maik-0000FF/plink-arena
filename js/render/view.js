@@ -191,7 +191,7 @@ function drawFigureTargets(V) {
       wPlate = 46 * u;
     ctx.fillStyle = S.shadow;
     ctx.beginPath();
-    ctx.ellipse(x + 8 * u, base + 9 * u, 52 * u, 6 * u, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 8 * u, base + 9 * u, 52 * u, 6 * u, 0, 0, TAU);
     ctx.fill();
     // Base plate, hinge with bolt and pull cord for raising
     if (V.lane.type === 'figure') {
@@ -226,7 +226,7 @@ function splash(c, x, y, k) {
 function burst(x, y, color, text) {
   if (color)
     for (let i = 0; i < FX.shards; i++) {
-      const a = Math.random() * Math.PI * 2,
+      const a = Math.random() * TAU,
         v = FX.shardSpeed * rand(0.3, 1);
       G.fx.push({
         kind: 'shard',

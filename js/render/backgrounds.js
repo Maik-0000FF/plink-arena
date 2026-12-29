@@ -25,7 +25,7 @@ function hallWall(c, V) {
 }
 function foliage(c, rnd, x, y, r, colors, n) {
   for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2,
+    const a = rnd() * TAU,
       d = Math.sqrt(rnd()) * r;
     circle(
       c,
@@ -155,7 +155,7 @@ function paintFence(c, V, rnd) {
       ground = at(p.lx, 0)[1];
     c.fillStyle = S.shadow;
     c.beginPath();
-    c.ellipse(foot[0] + w, ground, w * 3, w * 0.4, 0, 0, Math.PI * 2);
+    c.ellipse(foot[0] + w, ground, w * 3, w * 0.4, 0, 0, TAU);
     c.fill();
     quad(
       [
@@ -221,7 +221,7 @@ function paintField(c, V) {
     const f = rnd() ** 1.5;
     c.fillStyle = rnd() < 0.5 ? S.meadowLight : S.meadowDark;
     c.beginPath();
-    c.ellipse(rnd() * W, hz + 14 + f * (Hh - hz), 60 + 200 * f, 4 + 22 * f, 0, 0, Math.PI * 2);
+    c.ellipse(rnd() * W, hz + 14 + f * (Hh - hz), 60 + 200 * f, 4 + 22 * f, 0, 0, TAU);
     c.fill();
   }
   c.restore();
@@ -240,7 +240,7 @@ function paintField(c, V) {
       r = 64 * t.mm * m;
     c.fillStyle = linear(c, 0, y - r * 0.2, 0, y + r * 0.25, [S.earth[0], S.earth[1]]);
     c.beginPath();
-    c.ellipse(x, y, r, r * 0.2, 0, 0, Math.PI * 2);
+    c.ellipse(x, y, r, r * 0.2, 0, 0, TAU);
     c.fill();
   }
 }

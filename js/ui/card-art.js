@@ -28,7 +28,7 @@ function cardArt(c, id) {
     starStand(c, 400);
     starArms(c, 0.3);
     for (let i = 0; i < STAR.plates; i++) {
-      const p = starPoint(0.3 + (i * 2 * Math.PI) / STAR.plates);
+      const p = starPoint(0.3 + (i * TAU) / STAR.plates);
       fig('platte', p.x, -p.y, STAR.size / 96, { color: S.balloons[i] });
     }
     c.restore();

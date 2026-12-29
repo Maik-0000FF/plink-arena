@@ -6,7 +6,7 @@
    Shooting gallery: structure, movement, drawing
    ====================================================================== */
 function wheelAngles() {
-  return Array.from({ length: BOOTH.wheel.plates }, (_, i) => (i * 2 * Math.PI) / BOOTH.wheel.plates);
+  return Array.from({ length: BOOTH.wheel.plates }, (_, i) => (i * TAU) / BOOTH.wheel.plates);
 }
 // Half the visible width in mm, for all scenes with BOOTH.height as the height of the picture
 function stageHalf() {
@@ -26,7 +26,7 @@ function starCols(inner) {
 function makeBooth() {
   const B = BOOTH,
     half = boothHalf(),
-    inner = half - B.curtain - 60,
+    inner = half - B.curtain - B.inner,
     list = [],
     add = (fig, o) => list.push(newTarget({ fig, s: B.dist, flip: false, ...o }));
   for (const a of wheelAngles()) add('teller', { a, mm: B.wheel.size / 100 });
@@ -34,7 +34,7 @@ function makeBooth() {
   // To the right of the wheel: shelf with pipes and roses, balloons above it
   for (let x = B.wheel.gap; x <= inner; x += B.shelf.step, n++) add(n % 2 ? 'pfeife' : 'rose', { x, mm: B.shelf.size / 100 });
   n = 0;
-  for (let x = B.wheel.gap + 20; x <= inner; x += B.balloons.step, n++)
+  for (let x = B.wheel.gap + B.balloons.inset; x <= inner; x += B.balloons.step, n++)
     add('ballon', { x, y: B.balloons.y, mm: B.balloons.size / 100, phase: n * 1.7 + 1, color: S.balloons[n % S.balloons.length] });
   // Left: star board, one color per row
   for (let r = 0; r < B.stars.rows; r++)
@@ -58,12 +58,12 @@ function boothPos(t) {
   }
   if (t.row) {
     const p = ((((t.off + G.time * t.row.speed * level().speed) % t.span) + t.span) % t.span) - t.span / 2;
-    return { x: p * t.row.dir, y: t.row.y - FIGURES[t.fig].box.y1 * t.mm + 8 + Math.sin(p / 60) * 4 };
+    return { x: p * t.row.dir, y: t.row.y - FIGURES[t.fig].box.y1 * t.mm + B.bob.depth + Math.sin(p / B.bob.length) * B.bob.height };
   }
   if (t.phase !== undefined)
     return {
-      x: t.x + Math.sin(G.time * 1.1 + t.phase) * B.balloons.sway,
-      y: t.y + Math.cos(G.time * 0.8 + t.phase) * B.balloons.sway * 0.6,
+      x: t.x + Math.sin(G.time * B.balloons.pace[0] + t.phase) * B.balloons.sway,
+      y: t.y + Math.cos(G.time * B.balloons.pace[1] + t.phase) * B.balloons.sway * B.balloons.swayY,
     };
   return { x: t.x, y: (t.rail === undefined ? B.shelf.y : t.rail) - FIGURES[t.fig].box.y1 * t.mm }; // stands on the shelf or on its rail
 }
@@ -194,7 +194,7 @@ function bulb(c, x, y, on, k) {
     s,
   );
 }
-const WAVE = { length: 2 * Math.PI * 26, above: 16 };
+const WAVE = { length: TAU * 26, above: 16 };
 function wave(c, half, R, colors, shift, k) {
   const w = 2 * half + WAVE.length,
     h = R.board + WAVE.above,
@@ -364,7 +364,7 @@ function paintBooth(c, V) {
   }
   // Star board: dark panel, in front of it one rail per row
   const K = B.stars,
-    cols = starCols(half - B.curtain - 60);
+    cols = starCols(half - B.curtain - B.inner);
   if (cols) {
     const x1 = -starX(0) + K.back,
       x0 = -starX(cols - 1) - K.back,

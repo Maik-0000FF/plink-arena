@@ -77,17 +77,17 @@ function paintSpace(c, V) {
       c.ellipse(px, py, r * 1.75, r * 0.42, -0.35, a0, a1);
       c.stroke();
     };
-  ring(Math.PI, 2 * Math.PI);
+  ring(Math.PI, TAU);
   circle(c, px, py, r + 3, S.outline);
   circle(c, px, py, r, linear(c, px - r, py - r, px + r, py + r, S.planet));
   c.save();
   c.beginPath();
-  c.arc(px, py, r, 0, Math.PI * 2);
+  c.arc(px, py, r, 0, TAU);
   c.clip();
   c.fillStyle = S.crater;
   for (const y of [-0.45, 0.05, 0.5]) {
     c.beginPath();
-    c.ellipse(px, py + y * r, r * 1.1, r * 0.1, -0.35, 0, Math.PI * 2);
+    c.ellipse(px, py + y * r, r * 1.1, r * 0.1, -0.35, 0, TAU);
     c.fill();
   }
   c.restore();
@@ -99,7 +99,7 @@ function paintSpace(c, V) {
   circle(c, V.cx, my, mr, linear(c, 0, my - mr, 0, Hh, S.moon));
   c.save();
   c.beginPath();
-  c.arc(V.cx, my, mr, 0, Math.PI * 2);
+  c.arc(V.cx, my, mr, 0, TAU);
   c.clip();
   c.fillStyle = S.crater;
   for (let i = 0; i < 12; i++) {
@@ -107,7 +107,7 @@ function paintSpace(c, V) {
       d = mr * (0.84 + rnd() * 0.12),
       s = Hh * (0.012 + rnd() * 0.025);
     c.beginPath();
-    c.ellipse(V.cx + Math.cos(a) * d, my + Math.sin(a) * d, s * 2, s, 0, 0, Math.PI * 2);
+    c.ellipse(V.cx + Math.cos(a) * d, my + Math.sin(a) * d, s * 2, s, 0, 0, TAU);
     c.fill();
   }
   c.restore();

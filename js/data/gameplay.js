@@ -151,8 +151,9 @@ const DISCIPLINES = {
 // Measures in mm: r arm length, size plate diameter, hub inertia of the hub in plates
 const STAR = { dist: 12, plates: 5, r: 360, size: 105, arm: 11, hub: 1.2, damping: 0.12, dropTime: 1.2, frac: 0.8 };
 const GRAVITY = 9.80665;
-const STREAK_MAX = 12,
-  COUNTDOWN = 5,
+// Tone of a series of hits: rises by this much with each one, up to max
+const STREAK = { max: 12, rise: 0.06 };
+const COUNTDOWN = 5,
   TICK_RISE = 0.12, // how much the tone rises with each of the last seconds
   CARD_DIST = 10,
   FREE_PLATE = { d: 30, r: 100 };

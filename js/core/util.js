@@ -5,6 +5,15 @@
 /* ======================================================================
    Helper functions
    ====================================================================== */
+const TAU = Math.PI * 2;
+// Right, left, down, up
+const AXES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+const byId = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];

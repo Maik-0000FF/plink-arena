@@ -38,16 +38,10 @@ function offsetTo(t, aimX, aimY) {
 function hitTarget(t, aimX, aimY) {
   if (!shootable(t)) return false;
   const o = offsetTo(t, aimX, aimY),
-    covers = SCENES[currentLane().type].covers,
-    r = HOLE_R;
+    covers = SCENES[currentLane().type].covers;
   return (
-    [
-      [0, 0],
-      [r, 0],
-      [-r, 0],
-      [0, r],
-      [0, -r],
-    ].some(([x, y]) => insideFigure(t.fig, ((t.flip ? -1 : 1) * (o.x + x)) / t.mm, -(o.y + y) / t.mm)) &&
+    // Middle and edge of the hole
+    [[0, 0], ...AXES].some(([x, y]) => insideFigure(t.fig, ((t.flip ? -1 : 1) * (o.x + x * HOLE_R)) / t.mm, -(o.y + y * HOLE_R) / t.mm)) &&
     !(covers && covers(t, aimX * t.s, aimY * t.s))
   );
 }
@@ -73,7 +67,7 @@ function targetHit(shot, t) {
     AUDIO.play(K.sound);
     if (K.voice) AUDIO.play(K.voice, 0.05);
     run.streak = K.pts > 0 ? run.streak + 1 : 0;
-    if (run.streak > 1) AUDIO.play('serie', 0.03, 1 + Math.min(run.streak, STREAK_MAX) * 0.06);
+    if (run.streak > 1) AUDIO.play('serie', 0.03, 1 + Math.min(run.streak, STREAK.max) * STREAK.rise);
     return;
   }
   shot.label = T(FIGURES[t.fig].name);
@@ -102,9 +96,9 @@ function endRound() {
     time = G.time - run.startT;
   run.times.push(time);
   G.readyAt = Infinity;
-  setMsg(T('Alle getroffen: {0} s', fmt(time, 2)), T('Runde {0} von {1}', run.times.length, G.s.count), TIMING.nextLane * 1.5);
+  setMsg(T('Alle getroffen: {0} s', fmt(time, 2)), T('Runde {0} von {1}', run.times.length, G.s.count), TIMING.nextRound);
   G.pending.push({
-    t: G.time + TIMING.nextLane * 1.5,
+    t: G.time + TIMING.nextRound,
     fn: () => {
       if (run.times.length >= G.s.count) {
         endRun('done');

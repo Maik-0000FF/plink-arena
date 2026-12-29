@@ -97,7 +97,7 @@ function mazeTargets(way, wave) {
           .map(([k, F]) => [k, F.weight]),
       ),
     gap = Math.max(MAZE.gapMin, MAZE.gap - MAZE.gapLess * (wave - 1));
-  for (let at = MAZE.firstAt; at < way.length - 1.5; at += gap * rand(0.75, 1.25)) {
+  for (let at = MAZE.firstAt; at < way.length - MAZE.lastAt; at += gap * rand(...MAZE.vary)) {
     const item = Math.random() < MAZE.itemChance,
       fig = choose(item ? MAZE_ITEMS : MAZE_FOES),
       side = (Math.random() < 0.5 ? -1 : 1) * (item ? MAZE.side : rand(0, MAZE.side));
@@ -125,7 +125,7 @@ function updateMaze(ln, dt) {
       if (!loseLife('Erwischt')) return;
     } else if (t.at < ln.q) t.goneT = G.time;
   }
-  if (ln.q > ln.way.length - 1.6) {
+  if (ln.q > ln.way.length - MAZE.end) {
     r.wave++;
     AUDIO.play('bonus');
     r.lane = makeMazeLane();

@@ -6,7 +6,7 @@
    Sidebar (readouts)
    ====================================================================== */
 const HUD = {};
-const panel = document.getElementById('panel');
+const panel = byId('panel');
 function hudRow(parent, key, label) {
   const r = el('div', 'p-row'),
     v = el('span', 'v', '-');
@@ -133,10 +133,12 @@ function livesText() {
   return stageText() + ', ' + T('Leben: {0}', G.run.lives);
 }
 
+// Seconds between two updates of the readouts
+const HUD_EVERY = 0.1;
 let hudAcc = 0;
 function updateHud(dt) {
   hudAcc += dt;
-  if (hudAcc < 0.1) return;
+  if (hudAcc < HUD_EVERY) return;
   hudAcc = 0;
   const s = G.s,
     r = G.run;
