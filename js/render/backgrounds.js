@@ -63,8 +63,7 @@ function paintCloseup(c, V) {
       c.fillRect(V.cx + s * half * 0.8 - p, V.cy, 2 * p, Hh);
     }
     c.save();
-    c.shadowColor = S.shadowDeep;
-    c.shadowBlur = 24;
+    softShadow(c, 24);
     planks(c, rnd, V.cx - half, V.cy - half, 2 * half, 2 * half, 5, S.wood);
     c.restore();
   }

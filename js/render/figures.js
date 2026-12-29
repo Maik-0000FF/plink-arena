@@ -45,6 +45,18 @@ function layer(w, h) {
   c.scale(DPR, DPR);
   return c;
 }
+// Canvas pixels per drawn unit. A canvas does not scale shadowBlur itself, so its width is multiplied by this
+function canvasScale(c) {
+  const { a, b } = c.getTransform();
+  return Math.hypot(a, b);
+}
+// Soft shadow in a layer. Width and offset in page pixels, a canvas does not scale them itself
+function softShadow(c, blur, x = 0, y = 0) {
+  c.shadowColor = S.shadowDeep;
+  c.shadowBlur = blur * DPR;
+  c.shadowOffsetX = x * DPR;
+  c.shadowOffsetY = y * DPR;
+}
 function seeded(n) {
   return () => {
     n = (n + 0x6d2b79f5) | 0;

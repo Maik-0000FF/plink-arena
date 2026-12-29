@@ -285,12 +285,13 @@ function ledPen(c, id, power) {
   const L = LEDS[id],
     b = clamp(power, 0, 1),
     base = sightPen(c, 'red'),
+    scale = canvasScale(c),
     light = (paint, w) => {
       c.save();
       c.globalCompositeOperation = 'lighter';
       c.shadowColor = 'rgba(' + L.glow + ',' + (0.35 + 0.65 * b).toFixed(2) + ')';
       for (const [far, much] of LED.halos) {
-        c.shadowBlur = (LED.spread + LED.bloom * b * far) * UI_SCALE;
+        c.shadowBlur = (LED.spread + LED.bloom * b * far) * scale;
         c.globalAlpha = (0.25 + 0.75 * b) * much;
         paint(w + 1.5 * b, 'rgba(' + L.glow + ',1)');
       }
@@ -386,7 +387,7 @@ function sightPen(c, color) {
       halo = name === 'black' ? THEME.sight.haloLight : THEME.sight.haloDark;
     },
     glow(r) {
-      c.shadowBlur = r;
+      c.shadowBlur = r * canvasScale(c);
       c.shadowColor = r ? ink : 'transparent';
     },
     line(x0, y0, x1, y1, w = 2) {
