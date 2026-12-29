@@ -131,7 +131,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, shuffled, fieldLane, toggleFullscreen, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -543,13 +543,18 @@ check(
   }),
 );
 check(
-  'Knockdown Range: every distance occurs once',
+  'Knockdown Range: every distance occurs once, in the order of the shuffling',
   inGame(() => {
+    // The same numbers for the lane and for the order it should have
+    const real = Math.random;
+    Math.random = () => 0.3;
     const lane = fieldLane(),
-      { minDist, maxDist, perRound } = FIELD,
+      expected = shuffled(Array.from({ length: FIELD.perRound }, (_, i) => i));
+    Math.random = real;
+    const { minDist, maxDist, perRound } = FIELD,
       step = (maxDist - minDist) / perRound,
-      places = lane.targets.map(t => Math.round((t.s - minDist) / step - 0.5)).sort((a, b) => a - b);
-    return places.join() === Array.from({ length: perRound }, (_, i) => i).join();
+      places = lane.targets.map(t => Math.round((t.s - minDist) / step - 0.5));
+    return places.join() === expected.join() && places.some((p, i) => p !== i) && new Set(places).size === perRound;
   }),
 );
 
@@ -1597,32 +1602,49 @@ const SUPPORT_CASES = [
   ['device list not readable', { listFails: true }, () => null],
   ['too old and without a camera: too old counts', { roundRect: false, cameras: 0 }, () => SUPPORT.old],
 ];
-/* After the table of toggleFullscreen in js/ui/menu.js. old browsers have no such function */
+/* After the table of toggleFullscreen in js/ui/menu.js. The message of the camera stays in every case */
+const refuse = () => Promise.reject(new TypeError('refused')),
+  allow = () => Promise.resolve();
 const FULLSCREEN_CASES = [
-  ['allowed', { request: () => Promise.resolve() }, ''],
-  ['refused', { request: () => Promise.reject(new TypeError('refused')) }, 'Vollbild ist nicht verfügbar'],
-  ['not known', {}, 'Vollbild ist nicht verfügbar'],
-  ['left', { inside: true, exit: () => Promise.resolve() }, ''],
-  ['leaving refused', { inside: true, exit: () => Promise.reject(new TypeError('refused')) }, 'Vollbild ist nicht verfügbar'],
+  ['entering allowed', { request: allow }, false],
+  ['entering refused', { request: refuse }, true],
+  ['not known to the browser', {}, true],
+  ['left', { inside: true, exit: allow }, false],
+  ['leaving refused', { inside: true, exit: refuse }, false],
 ];
 const fullscreenNote = given =>
   inGame(() => {
-    const real = document,
-      note = { textContent: 'earlier' };
+    const real = { document, note: M.fullscreenNote },
+      camera = { textContent: 'no camera' };
     return ({ inside = false, request, exit }) => {
+      M.fullscreenNote = { textContent: 'earlier' };
       document = {
         fullscreenElement: inside ? {} : null,
         exitFullscreen: exit,
         documentElement: { requestFullscreen: request },
-        getElementById: () => note,
+        getElementById: () => camera,
       };
-      const done = toggleFullscreen();
-      return done.then(() => ((document = real), note.textContent));
+      return toggleFullscreen().then(() => {
+        const said = M.fullscreenNote.textContent;
+        clearFullscreenNote();
+        const found = {
+          refused: said === T(FULLSCREEN_REFUSED),
+          empty: said === '',
+          cleared: M.fullscreenNote.textContent === '',
+          camera: camera.textContent,
+        };
+        document = real.document;
+        M.fullscreenNote = real.note;
+        return found;
+      });
     };
   })(given);
 (async () => {
   const lost = await lostCases;
-  for (const [name, given, expected] of FULLSCREEN_CASES) check('Fullscreen: ' + name, (await fullscreenNote(given)) === expected);
+  for (const [name, given, refused] of FULLSCREEN_CASES) {
+    const found = await fullscreenNote(given);
+    check('Fullscreen: ' + name, (refused ? found.refused : found.empty) && found.cleared && found.camera === 'no camera');
+  }
   for (const [key, name] of Object.entries(LOST_CASES)) check('Camera lost: ' + name, lost[key] === true);
   for (const [name, given, expected] of SUPPORT_CASES) {
     const found = await vm.runInContext('offerSetup(' + JSON.stringify(given) + ')', page);

@@ -61,6 +61,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => {
   refitLane();
+  clearFullscreenNote();
   if (menuPage === 'einstellungen') M.sightView.redraw();
 });
 // The context menu of the browser stays closed: a right click in the heat of the game should not open anything
