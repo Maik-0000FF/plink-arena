@@ -82,7 +82,7 @@ Afterwards set **Camera exposure** to **Automatic** in the game, or set the fixe
 
 Do this in the light you usually play in, and keep your distance the same for all steps.
 
-1. Set the time to 8 ms and open **Set up camera**.
+1. Set the time to 8 ms, choose **Fixed** under **Settings**, **Camera exposure**, and open **Set up camera**. The page is black then, like the dark games. On **Automatic** it is gray, and the values would look better than they are in a game.
 2. **Are the marks detected?** If the page says the image is too dark, raise the **gain** of the camera first, not the time. If it says too bright, lower the gain.
 3. **Is the frame rate right?** The row **Frames per second** should stay at the usual value of your camera, mostly 30. If it drops, turn off the setting that lets the camera lower its frame rate. On Linux it is often called `exposure_dynamic_framerate`.
 4. **Is the crosshair calm?** Put the camera down so that it looks at the screen, and note the spread at rest in the sidebar. A high gain makes the picture noisy, and the spread grows.

@@ -38,7 +38,7 @@ The page shows a grid with 15 dots. While the camera looks at it, the game measu
 
 - The grid lines are 50 mm apart, the rings around the center have a radius of 25, 50 and 100 mm.
 - At every dot an arrow shows the direction of the error, enlarged, with the amount in millimeters: green up to 0.5 mm, yellow (brown on gray) up to 1.5 mm, red above. The larger the error, the thicker the ring.
-- While the camera controls the exposure itself, the page is gray. Black would make the camera expose longer, and the marks would smear when you move it.
+- While the camera controls the exposure itself, the page is gray. Black would make the camera expose longer, and the marks would smear when you move it. Dark games are harder for the camera than this gray page: if the crosshair disappears there although everything is green here, set a fixed exposure or turn on **Brighten dark scenes**, see [Getting it accurate](#getting-it-accurate).
 - The sidebar lists the mean error, the largest error, the spread at rest (put the camera down for this) and the latency.
 
 ![Test pattern with the measured values in the sidebar](assets/pages/camera-setup-values.webp)

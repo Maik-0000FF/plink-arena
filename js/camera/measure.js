@@ -241,7 +241,8 @@ function drawErrors() {
     ctx.strokeStyle = S1[grade];
     ctx.lineWidth = MEASURE.lines[grade] * UI_SCALE;
     ctx.beginPath();
-    ctx.arc(x, y, from, 0, TAU);
+    // A thicker ring grows outwards, inside is the black disc of the dot
+    ctx.arc(x, y, from + ((MEASURE.lines[grade] - MEASURE.lines.good) / 2) * UI_SCALE, 0, TAU);
     ctx.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from);
     ctx.lineTo(x + Math.cos(a) * to, y + Math.sin(a) * to);
     ctx.stroke();

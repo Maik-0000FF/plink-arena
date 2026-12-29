@@ -467,7 +467,12 @@ function renderCamTest() {
   else faceRings(ctx, cx, cy, (Math.min(W, Hh) * CAM_TEST.cardFrac) / TARGETS.issf10.cardMm, []);
   brighten();
   if (measuring) drawErrors();
-  else for (const h of G.testHits) circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+  else
+    for (const h of G.testHits) {
+      // The dark rim shows the hit on gray, the color shows it on black
+      circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR + CAM_TEST.hitRim, C.frameInk);
+      circle(ctx, cx + h.x, cy + h.y, CAM_TEST.hitR, C.lastHole);
+    }
   if (CAM.visible()) {
     if (measuring) drawAimCross();
     else drawSight(ctx, G.testSight, cx + CAM.aim.sx, cy + CAM.aim.sy, sightInfo(null));
