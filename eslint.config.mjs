@@ -84,6 +84,7 @@ export default [
       'no-new-func': 'error',
       'no-script-url': 'error',
       'no-var': 'error',
+      // Reports a shared variable that only another script changes. Turn it off for that line then
       'prefer-const': ['error', { destructuring: 'all' }],
       'no-throw-literal': 'error',
     },
