@@ -80,6 +80,9 @@ const page = vm.createContext({
   Path2D: Path,
   navigator: { language: 'de' },
   screen: { width: 1920, height: 1080 },
+  innerWidth: 1920,
+  innerHeight: 1080,
+  matchMedia: () => ({ matches: false }),
   performance: { now: () => 0 },
   requestAnimationFrame: () => 0,
   setInterval: () => 0,
@@ -107,7 +110,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -666,6 +669,88 @@ check(
   }),
 );
 
+/* ---------- Together with camera-pointer ---------- */
+check(
+  'Radius: camera-pointer takes the smallest one of the game for every screen, and nothing below',
+  inGame(() => {
+    const real = M.screen,
+      takes = (inch, curve) => {
+        try {
+          CameraPointer.createPointer({ canvas: { getContext: () => ({}) }, screen: { inch, curve } });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+    let ok = true;
+    for (let inch = 10; inch <= 100; inch += 0.5) {
+      M.screen = { get: () => inch };
+      ok &&= takes(inch, smallestRadius()) && !takes(inch, smallestRadius() * 0.999);
+    }
+    M.screen = real;
+    return ok;
+  }),
+);
+/* What covers marks or dots moves the place the camera finds
+   Page                    Below the marks and dots       Above them
+   game                    sight                          messages
+   test page, target       sight                          messages
+   test page, measuring    errors, cross with long arms   dark center of the latency measurement, instructions, messages */
+check(
+  'Marks: nothing of the display covers them',
+  inGame(() => {
+    const real = { drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure, visible: CAM.visible, pointer: CAM.pointer, aim: CAM.aim },
+      drawn = [];
+    drawSight = () => drawn.push('sight');
+    drawMarks = () => drawn.push('MARKS');
+    drawErrors = () => drawn.push('errors');
+    drawAimCross = () => drawn.push('cross');
+    drawMeasure = () => drawn.push('instructions');
+    CAM.visible = () => true;
+    CAM.pointer = { check() {}, mmPerPixel: 0.3, backgroundGray: null };
+    CAM.aim = { sx: 0, sy: 0, cant: 0, camera: { x: 0, y: 0, z: 800 } };
+    const pictures = [];
+    G.camTest = true;
+    for (G.testPage of ['ziel', 'mess']) {
+      render();
+      pictures.push(drawn.splice(0).join(' '));
+    }
+    G.camTest = false;
+    startGame('bude');
+    render();
+    pictures.push(drawn.splice(0).join(' '));
+    ({ drawSight, drawMarks, drawErrors, drawAimCross, drawMeasure } = real);
+    Object.assign(CAM, { visible: real.visible, pointer: real.pointer, aim: real.aim });
+    return pictures.join() === 'sight MARKS,errors cross MARKS instructions,sight MARKS';
+  }),
+);
+check(
+  'Cross while measuring: the arms reach out of the black surroundings of a dot',
+  inGame(() => MEASURE.cross.size > 1.25 * MEASURE.clear && MEASURE.ringAt > MEASURE.clear),
+);
+check(
+  'Length of a pixel without the camera: from the screen, in fullscreen from the page',
+  inGame(() => {
+    const real = { screen: M.screen, matchMedia, document, innerWidth, innerHeight, pointer: CAM.pointer },
+      near = (a, b) => Math.abs(a - b) < 1e-9;
+    let full = false;
+    M.screen = { get: () => 27 };
+    CAM.pointer = null;
+    document = { fullscreenElement: null };
+    matchMedia = () => ({ matches: full });
+    // The page at a zoom of 150 percent
+    innerWidth = 1280;
+    innerHeight = 720;
+    const windowed = mmPerPixel();
+    full = true;
+    const whole = mmPerPixel();
+    ({ matchMedia, document, innerWidth, innerHeight } = real);
+    M.screen = real.screen;
+    CAM.pointer = real.pointer;
+    return near(windowed, (27 * 25.4) / Math.hypot(1920, 1080)) && near(whole, (27 * 25.4) / Math.hypot(1280, 720));
+  }),
+);
+
 /* ---------- Sights with two parts, after the table of sightPlanes in js/render/sights.js ---------- */
 check(
   'Two-part sights: aligned, moved, turned, held beside the eye',
@@ -760,12 +845,12 @@ check(
   'Brightening: off by default, turned on only with automatic exposure',
   inGame(() => {
     const { pointer } = CAM,
-      target = (choice, background) => {
+      target = (choice, backgroundGray) => {
         M.brighten = choice && { get: () => choice };
-        CAM.pointer = { background };
+        CAM.pointer = { backgroundGray };
         return liftTarget();
       },
-      gray = 'rgb(168, 168, 168)',
+      gray = 168,
       found = [target(undefined, gray), target('aus', gray), target('ein', null), target('ein', gray)];
     delete M.brighten;
     CAM.pointer = pointer;

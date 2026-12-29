@@ -24,10 +24,10 @@ function render() {
   drawEffects();
   if (G.look === 'retro' && G.run.disc.painted !== 'retro') pixelate();
   brighten();
-  // Behind the pause page the camera cannot see the marks
+  // Behind the pause page the camera cannot see the marks, and there is nothing to aim at
   if (G.paused) return;
-  drawMarks();
   if (CAM.visible()) drawSight(ctx, G.s.sight, V.cx + CAM.aim.sx, V.cy + CAM.aim.sy, sightInfo(V));
+  drawMarks();
   if (G.finale) drawFinale();
   else if (G.countdown !== null || G.time - G.goT < START.goTime) {
     drawCountdown();
@@ -47,9 +47,8 @@ function liftFor(mean, target) {
 }
 // Mean brightness wanted for the camera, null when the picture stays as it is
 function liftTarget() {
-  const on = M.brighten && M.brighten.get() === 'ein',
-    color = on && CAM.pointer && CAM.pointer.background; // gray value "rgb(v, v, v)" or null
-  return color ? Number(color.match(/\d+/)[0]) : null;
+  const on = M.brighten && M.brighten.get() === 'ein';
+  return on && CAM.pointer ? CAM.pointer.backgroundGray : null;
 }
 const LIFTED = { alpha: 0, goal: 0, at: -Infinity, small: null };
 function brighten() {

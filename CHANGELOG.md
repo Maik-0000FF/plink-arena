@@ -15,6 +15,12 @@ All notable changes to Plink Arena are listed here. The format follows
 
 - The open list of the crosshairs and of the illumination shows a preview of the entry under the pointer, also with the arrow keys
 
+### Changed
+
+- camera-pointer 0.2.1: finds strongly curved screens, follows the marks better when the brightness changes, and gives the camera its own exposure back more reliably
+- The crosshair is drawn below the corner marks. Above them it moved the place the camera finds
+- While measuring the aiming error a thin cross with long arms shows where the camera points. It and the error arrows lie below the marks and dots
+
 ### Fixed
 
 - An open list closes when the page scrolls or the window changes its size, before it stayed behind
