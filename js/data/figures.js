@@ -102,6 +102,7 @@ const SKINS = {
   pixKristall: 'kristall',
 };
 const FALL = { time: 0.25, angle: 84 };
+// colors: ink of the pixel figures by letter. Part of their drawing like the colors above, so they are not tied to the ones of the theme
 const PIXEL = {
   unit: 8,
   frameTime: 0.45,

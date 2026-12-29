@@ -6,7 +6,7 @@
    Central constants: appearance
    ====================================================================== */
 // Colors that more than one part of the appearance uses
-const TONES = { white: '#ffffff', lemon: '#ffe14d', aqua: '#7dfff0', ice: '#a8d8ff' };
+const TONES = { white: '#ffffff', lemon: '#ffe14d', aqua: '#7dfff0', ice: '#a8d8ff', coral: '#ff8a3d', rose: '#ff9ac0' };
 const THEME = {
   css: {
     bg: '#101318',
@@ -118,7 +118,7 @@ const THEME = {
     gold: '#ffd95a',
     goldDark: '#e08f1f',
     string: 'rgba(255,255,255,0.75)',
-    balloons: ['#ff4668', '#3fa9ff', '#ffc62e', '#35c873', '#b06bff', '#ff8a3d'],
+    balloons: ['#ff4668', '#3fa9ff', '#ffc62e', '#35c873', '#b06bff', TONES.coral],
     water: ['#6fdcff', '#1f8fe8'],
     turf: ['#a4ee5c', '#2fa84a'],
     waveEdge: 'rgba(255,255,255,0.7)',
@@ -140,7 +140,7 @@ const THEME = {
     stripeWhite: '#fff6e6',
     teddies: [
       [470, '#e09a55'],
-      [610, '#ff9ac0'],
+      [610, TONES.rose],
       [750, '#7cc4ff'],
     ],
     // Space
@@ -167,7 +167,14 @@ const THEME = {
     mazeParts: { lamp: '#fff6c8', mark: TONES.lemon, doorLight: ['#7dff8a', '#2fb552'], doorGap: '#1c120a', doorWood: '#a8622c' },
     // Maze: one set of colors per level, then from the beginning
     maze: [
-      { wall: '#7a5cd6', joint: '#33246b', accent: '#ff8a3d', floor: ['#3f7fae', '#346a95'], ceil: ['#2b2058', '#241a4c'], fog: '#120a2a' },
+      {
+        wall: '#7a5cd6',
+        joint: '#33246b',
+        accent: TONES.coral,
+        floor: ['#3f7fae', '#346a95'],
+        ceil: ['#2b2058', '#241a4c'],
+        fog: '#120a2a',
+      },
       { wall: '#2f9f8f', joint: '#124a48', accent: '#ffd24a', floor: ['#a9744a', '#8f5f3a'], ceil: ['#17413f', '#123634'], fog: '#071f22' },
       { wall: '#d8763f', joint: '#6b2c18', accent: '#4be0ff', floor: ['#6d7f4a', '#5b6c3c'], ceil: ['#4a2416', '#3d1d12'], fog: '#241008' },
       { wall: '#4a7fe0', joint: '#1a3270', accent: '#ff6fa5', floor: ['#8a5fb0', '#754e98'], ceil: ['#1a2c5c', '#15244c'], fog: '#0a1230' },
@@ -185,20 +192,16 @@ const THEME = {
     haloLight: 'rgba(255,255,255,0.75)',
     preview: ['#7f9a5c', '#4a5a66'],
   },
-  // Colors of the sidebar in each look. The stylesheet knows them as --comic-... and --retro-..., see CSS_SHARED
+  // Colors of the sidebar in each look. The stylesheet knows them as --comic-... and --retro-..., see CSS_SHARED.
+  // --retro-bg, --retro-green and --retro-text are not here, they belong to the scenes in the retro look
   looks: {
     comic: {
-      bg: '#6a4be0',
       pink: '#ff8ac2',
       violet: '#8a6bff',
       blue: '#3fb4ff',
       cream: '#ffe7bd',
       soft: '#5b4470',
-      accent: '#ff3d7f',
       accent2: '#d3145a',
-      'on-accent': TONES.white,
-      glow: 'rgba(255, 225, 77, 0.55)',
-      glass: 'rgba(255, 248, 234, 0.94)',
       score: '#e0195f',
       head: '#7a3fe0',
       points: '#ffd23f',
@@ -213,7 +216,7 @@ const THEME = {
       'on-key': TONES.white,
     },
   },
-  // Illumination of the sights: core color of the core, hot overexposed center, glow the glow around it as red, green, blue.
+  // Illumination of the sights. core: color of the line, hot: overexposed center, glow: light around it, as red, green, blue without rgb().
   // The values imitate common red (650 nm) and green (525 nm) diodes
   leds: {
     rot: { core: '#ff2414', hot: '#ffc9b8', glow: '255,30,12' },
@@ -221,7 +224,7 @@ const THEME = {
     bernstein: { core: '#ffa31a', hot: '#fff0c8', glow: '255,150,20' },
   },
   // Bubbles with onomatopoeia in the comic look
-  burst: [TONES.lemon, '#ff8a3d', TONES.aqua, '#ff9ac0'],
+  burst: [TONES.lemon, TONES.coral, TONES.aqua, TONES.rose],
   // Test pattern of the camera setup
   measure: {
     grid: '#1d2733',
@@ -280,8 +283,8 @@ const CARD_ART = {
     bude: ['#ff4d86', '#3a55d9'],
     weltraum: ['#2b1a6b', '#0a0824'],
     laufend: ['#ff9a4d', '#c4452f'],
-    invasion: ['#05030f', '#05030f'],
-    flug: ['#5cc8ff', '#5cc8ff'],
+    invasion: [THEME.scene.retroBg, THEME.scene.retroBg],
+    flug: [THEME.scene.retroSky, THEME.scene.retroSky],
     gelaende: ['#6aa5d8', '#557d30'],
     stern: ['#7fd06a', '#2f8a4a'],
     ringe: ['#4aa8ff', '#2f5fd0'],

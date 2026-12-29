@@ -3,18 +3,12 @@
 /* Appearance of the sidebar in each look, the menus always stay the same */
 body[data-look='comic'] #panel {
   color: var(--text);
-  --bg: var(--comic-bg);
-  --bg2: var(--comic-pink);
   --panel: var(--paper);
   --panel2: var(--comic-cream);
   --line: var(--ink);
   --text: var(--ink);
   --muted: var(--comic-soft);
-  --accent: var(--comic-accent);
   --accent2: var(--comic-accent2);
-  --on-accent: var(--comic-on-accent);
-  --glow: var(--comic-glow);
-  --glass: var(--comic-glass);
   --radius: 16px;
   --radius-lg: 24px;
   --font: var(--font-comic);
@@ -23,18 +17,12 @@ body[data-look='comic'] #panel {
 }
 body[data-look='retro'] #panel {
   color: var(--text);
-  --bg: var(--retro-bg);
-  --bg2: var(--retro-bg);
   --panel: var(--retro-bg);
   --panel2: var(--retro-panel2);
   --line: var(--retro-line);
   --text: var(--retro-text);
   --muted: var(--retro-muted);
-  --accent: var(--retro-green);
   --accent2: var(--retro-bright);
-  --on-accent: var(--retro-bg);
-  --glow: transparent;
-  --glass: var(--retro-bg);
   --radius: 0px;
   --radius-lg: 0px;
   --font: var(--mono);
