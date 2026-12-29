@@ -39,7 +39,7 @@ function foliage(c, rnd, x, y, r, colors, n) {
 function paintCloseup(c, V) {
   const rnd = seeded(V.lane.seed);
   c.save();
-  c.filter = 'blur(' + (Hh * 0.018).toFixed(1) + 'px)';
+  blurred(c, Hh * SOFT.forest);
   c.fillStyle = linear(c, 0, 0, 0, Hh, [S.leaf[2], S.leaf[1], S.leaf[0]]);
   c.fillRect(-50, -50, W + 100, Hh + 100);
   for (let i = 0; i < 7; i++) {
@@ -63,7 +63,7 @@ function paintCloseup(c, V) {
       c.fillRect(V.cx + s * half * 0.8 - p, V.cy, 2 * p, Hh);
     }
     c.save();
-    softShadow(c, 24);
+    softShadow(c, SOFT.frame, half);
     planks(c, rnd, V.cx - half, V.cy - half, 2 * half, 2 * half, 5, S.wood);
     c.restore();
   }
@@ -187,7 +187,7 @@ function paintField(c, V) {
   c.fillStyle = linear(c, 0, 0, 0, hz, [C.sky1, C.sky2]);
   c.fillRect(0, 0, W, hz + 2);
   c.save();
-  c.filter = 'blur(7px)';
+  blurred(c, SOFT.clouds);
   for (let i = 0; i < 6; i++) {
     const x = rnd() * W,
       y = rnd() * hz * 0.6;
@@ -215,7 +215,7 @@ function paintField(c, V) {
   c.fillStyle = linear(c, 0, hz, 0, Hh, [S.meadow[0], S.meadow[1], S.meadow[2]]);
   c.fillRect(0, hz, W, Hh - hz);
   c.save();
-  c.filter = 'blur(10px)';
+  blurred(c, SOFT.meadow);
   for (let i = 0; i < 26; i++) {
     const f = rnd() ** 1.5;
     c.fillStyle = rnd() < 0.5 ? S.meadowLight : S.meadowDark;

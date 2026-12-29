@@ -287,7 +287,7 @@ function boothFront(k) {
   const stripe = 74,
     n = Math.ceil((2 * half) / stripe) + 1;
   c.save();
-  softShadow(c, 24 * k, 0, 10 * k);
+  softShadow(c, SOFT.awning);
   for (let i = 0; i < n; i++) {
     const x = -half - 4 + i * stripe,
       col = i % 2 ? S.stripeWhite : S.stripeRed;

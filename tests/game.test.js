@@ -132,7 +132,7 @@ function check(name, result) {
   if (!result) failed++;
 }
 
-/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, DPR:writable, layer:writable, CACHE, SCENES, starStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
+/* global MOUSE, SIGHTS, setTrial, finishRun, GAME_VERSION, STORE_PREFIX, adoptOldKeys, RUNNER, runnerTime, runnerSpan, currentLane, bestKey, storedDistortion, known, UI, INVASION, CHECK, takeLens, tickFinale, AUDIO, paintFence, FENCE, FIELD, comicBurst, M, CameraPointer:writable, applyLevel, liftFor, liftTarget, alignedEye, sightPlanes, barrelPoint, movingParts, EYE, CAMERA, MEASURE, MARK_STATES, setupChecks, startRun, finishSetup, store, SETUP_DONE, beginRun:writable, startCamTest:writable, withCamera:writable, measureSummary:writable, byId, document:writable, showMenu:writable, startCountdown:writable, setPaused, stopWaiting, openPage, saveSettings:writable, DPR:writable, layer:writable, CACHE, SCENES, drawStand, boothFront, ctx, drawSight, isShip, formation, pixelTarget, standing, grassTop, updateInvasion, updateFlight, flock, FLIGHT, targetHit, targetMissed, newTarget, shuffled, fieldLane, toggleFullscreen, clearFullscreenNote, FULLSCREEN_REFUSED, circle:writable, renderCamTest, resetMeasure, testBackground, measureColors, C, CAM_TEST, buildSettings, cv, trialShot, pressTestKey, testKeys, FIRST_SIGHT, amountY, fitRadius, smallestRadius, mmPerPixel, render, matchMedia:writable, innerWidth:writable, innerHeight:writable, drawMarks:writable, drawErrors:writable, drawAimCross:writable, drawMeasure:writable, window:writable, drawSight:writable, previewLed,
    W:writable, Hh:writable, G, CAM, LEVELS, DISCIPLINES, KINDS, FIGURES, BOOTH, MAZE, FX, SUPPORT, CAM_ERRORS, T,
    makeLane, refitLane, targetPos, hitTarget, triggerShot, viewParams, boothHalf, stageHalf, boothCovers, boothPos, flipY, updateBooth,
    updateMaze, update, loseLife, bestText, supportProblem, startGame:writable */
@@ -696,7 +696,7 @@ check(
   'Glow of the crosshairs: as wide as the lines are drawn, at every scale and also when tilted',
   inGame(() => {
     // Widths of the glow in drawn units. A canvas that knows only its scale and rotation
-    const widths = (kind, density, scale, cant) => {
+    const widths = (kind, density, scale, cant, led) => {
       const found = new Set(),
         turns = [{ k: density, turn: 0 }],
         now = () => turns.at(-1),
@@ -714,12 +714,17 @@ check(
             return true;
           },
         });
-      drawSight(c, kind, 0, 0, { time: 1, cant, dist: 1, speed: 1, near: 0.5, lock: false, led: { id: 'rot', power: 0.6 } }, scale);
+      drawSight(c, kind, 0, 0, { time: 1, cant, dist: 1, speed: 1, near: 0.5, lock: false, led: { id: led, power: 0.6 } }, scale);
       return [...found].join();
     };
-    // One with illumination, one with both, one with a glow of its own
-    return ['kreuz', 'jaeger', 'holo'].every(kind => {
-      const usual = widths(kind, 1, 1, 0);
+    // One with illumination, one with a glow of its own while that is off, one that always has its own
+    return [
+      ['kreuz', 'rot'],
+      ['jaeger', 'rot'],
+      ['jaeger', 'aus'],
+      ['holo', 'aus'],
+    ].every(([kind, led]) => {
+      const usual = widths(kind, 1, 1, 0, led);
       return (
         usual !== '' &&
         [
@@ -727,40 +732,63 @@ check(
           [0.5, 1, 0],
           [1, 2.2, 0],
           [3, 0.9, 30],
-        ].every(way => widths(kind, ...way) === usual)
+        ].every(way => widths(kind, ...way, led) === usual)
       );
     });
   }),
 );
 check(
-  'Shadows of the scenes: width and offset follow the pixel density',
+  'Soft edges of the scenes: follow the pixel density, shadows and forest also the size of the window',
   inGame(() => {
-    const real = { DPR, layer },
-      // Shadows in page pixels, noted when the width is set and when the offset is set
-      shadows = (id, density) => {
-        DPR = density;
+    const real = { DPR, W, Hh, layer },
+      // Sizes in canvas pixels, in the order they are set
+      sizes = (id, density, zoom) => {
+        [DPR, W, Hh] = [density, 800 * zoom, 600 * zoom];
         startGame(id);
         const V = viewParams(),
+          m = V.k / V.d,
           found = [],
+          scales = [density],
+          known = {
+            save: () => scales.push(scales.at(-1)),
+            restore: () => scales.pop(),
+            scale: k => (scales[scales.length - 1] *= k),
+            getTransform: () => ({ a: scales.at(-1), b: 0 }),
+          },
           c = new Proxy(ctx, {
+            get: (_, key) => known[key] ?? ctx[key],
             set: (_, key, value) => {
-              if (/^shadow(Blur|Offset)/.test(key)) found.push(key + ' ' + (value / density).toFixed(6));
+              if (/^shadow(Blur|Offset)/.test(key)) found.push(value);
+              if (key === 'filter') found.push(parseFloat(value.slice('blur('.length)));
               return true;
             },
           });
         layer = () => c;
         CACHE.sprites.clear();
-        if (id === 'bude') boothFront(1);
-        else if (id === 'stern') starStand(c, 100);
+        if (id === 'bude') boothFront(m);
+        else if (id === 'stern') drawStand(ctx, m);
         else SCENES[V.lane.type].paint(c, V);
-        return found.join();
+        return found;
       },
-      // Awning, stand and wooden frame
-      same = ['bude', 'stern', 'ringe'].every(id => {
-        const usual = shadows(id, 1);
-        return usual !== '' && [0.5, 2].every(density => shadows(id, density) === usual);
+      // Awning, stand, forest with the wooden frame, clouds and meadow. The last two keep their size in page pixels
+      same = Object.entries({ bude: true, stern: true, ringe: true, gelaende: false }).every(([id, grows]) => {
+        const usual = sizes(id, 1, 1);
+        return (
+          usual.some(v => v > 0) &&
+          [
+            [0.5, 1],
+            [2, 1],
+            [1, 2],
+            [2, 1.5],
+          ].every(([density, zoom]) => {
+            const factor = density * (grows ? zoom : 1),
+              now = sizes(id, density, zoom);
+            // The blur is rounded to a tenth of a pixel
+            return now.length === usual.length && now.every((v, i) => Math.abs(v - usual[i] * factor) < 0.2);
+          })
+        );
       });
-    ({ DPR, layer } = real);
+    ({ DPR, W, Hh, layer } = real);
     CACHE.sprites.clear();
     return same;
   }),

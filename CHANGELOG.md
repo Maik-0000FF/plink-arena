@@ -35,7 +35,8 @@ All notable changes to Plink Arena are listed here. The format follows
 - Pixel Flight: leaving birds fly the same way on every screen, and the part of a bird that the grass hides cannot be hit any more
 - Pixel Flight: every bird of a flock starts steeply, before the later ones often turned at once
 - Pixel Invasion: a ship that is flying past stays when a new formation comes, and can still be hit
-- The glow of the crosshairs has the same width on every screen and at every sharpness. Before, it got narrower with a higher pixel density. The same goes for the shadows of the awning, the stand of the Texas Star and the wooden frame
+- The glow of the crosshairs has the same width on every screen and at every sharpness. Before, it got narrower with a higher pixel density. The same goes for the shadows in the scenes and for the blurred forest, clouds and meadow
+- The shadows of the stand of the Texas Star and of the wooden frame grow with the window like the scene itself
 - A miss ends a series of hits, the tone starts at the bottom again
 
 ## [0.2.0] - 2026-12-23
